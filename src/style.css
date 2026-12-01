@@ -404,3 +404,16 @@ body[data-mode=hero] .svc-label { opacity: 0; }
 }
 
 body.rising .svc-label, body.rising .tile-label, body.rising .lane-tag, body.rising .st-label, body.rising .inner-title { opacity: 0 !important; transition: opacity .3s; }
+
+/* v8: the data map */
+body.mapping #rcard { opacity: 0 !important; pointer-events: none !important; transform: translateX(var(--away, -40px)); }
+html[dir=rtl] body.mapping #rcard { --away: 40px; }
+body.mapping .dock { opacity: 0; pointer-events: none; transform: translate(-50%, 20px); }
+.rise-bar { position: fixed; z-index: 8; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 10px 10px 10px 20px; border-radius: 999px; background: rgba(24,18,14,.88); border: 1px solid rgba(201,178,143,.28); backdrop-filter: blur(10px); box-shadow: 0 12px 40px rgba(0,0,0,.45); max-width: calc(100vw - 24px); animation: textIn .5s var(--ease); }
+html[dir=rtl] .rise-bar { padding: 10px 20px 10px 10px; }
+.rise-bar div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rise-bar b { font-size: 15px; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rise-bar small { font-size: 12px; color: var(--muted); }
+.rise-bar button { flex: none; border: 0; border-radius: 999px; padding: 12px 22px; font: 700 15px var(--font, inherit); color: #1a130d; background: #8ba689; cursor: pointer; }
+.rise-bar button:hover { filter: brightness(1.08); }
+@media (max-width: 700px) { .rise-bar { bottom: 12px; gap: 10px; } .rise-bar b { font-size: 13px; max-width: 52vw; } }

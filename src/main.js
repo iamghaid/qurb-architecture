@@ -10,6 +10,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { STATIONS, REQUESTS, UI, ORDER, LANE_GO, LANE_BACK, TABLE_GROUPS, KIND, SERVICES, INNER, UI4 } from './data.js';
 import { LAYERS, XRAY, XUI, layersFor } from './xray.js';
+import { erGraph, pkOf, CLASSES } from './schema.js';
 import './style.css';
 
 // ───────────────────────────────────────────── state
@@ -782,7 +783,7 @@ function shiftFor(m) {
   const side = lang === 'ar' ? -1 : 1;
   return m === 'request' ? { x: side * 0.22, y: 0.03 } : { x: side * 0.17, y: 0.03 };
 }
-function setView(m) { const s = shiftFor(m); gsap.to(view, { x: s.x, y: s.y, duration: 1.3, ease: 'power3.inOut', overwrite: true }); }
+function setView(m) { const s = document.body.classList.contains('mapping') ? { x: 0, y: 0 } : shiftFor(m); gsap.to(view, { x: s.x, y: s.y, duration: 1.3, ease: 'power3.inOut', overwrite: true }); }
 
 function fitAll(hero = mode === 'hero') {
   const box = new THREE.Box3();
@@ -1058,6 +1059,7 @@ function playRequest(i) {
   const R = REQUESTS[i];
   setMode('request');
   packet.color(R.color);
+  let mapT = null;
   const tl = gsap.timeline({ onUpdate: syncReq, onComplete: () => ($('#r-play').dataset.state = 'replay') });
   const times = [];
   let prev = null;
@@ -1086,6 +1088,17 @@ function playRequest(i) {
     if (st.table) tl.call(() => tableOnShelf(st));
     const svc = st.helper && services.find((s) => s.def.match === st.helper);
     if (svc) tl.add(serviceTrip(svc, laneColor));
+    if (st.at === 'data' && k === R.steps.findIndex((s) => s.at === 'data')) {
+      const at = tl.duration();
+      mapT = at;
+      tl.call(() => {
+        if (seeking) return;   // jumped over by a seek, not reached by playing
+        tl.pause();
+        $('#r-play').dataset.state = 'play';
+        showRiser(R, st);
+      });
+      tl.to({}, { duration: 0.4 });
+    }
     if (wantsRiser(st)) {
       tl.call(() => showRiser(R, st));
       const shot = riserShot(st, R);
@@ -1098,7 +1111,7 @@ function playRequest(i) {
     prev = { at: st.at, lane: st.lane };
   });
   times.push(tl.duration());
-  req = { i, tl, times, step: -1 };
+  req = { i, tl, times, step: -1, mapT };
   packet.show(true, 12);
   packet.place(lanePoint(R.steps[0].at, R.steps[0].lane, PY));
   $('#r-play').dataset.state = 'pause';
@@ -1161,7 +1174,7 @@ function renderReq(s, anim) {
   $('#r-chain').innerHTML = names.map((n) => `<span>${n}</span>`).join('<em>›</em>');
   $('#r-chain').hidden = !names.length;
   $('#r-bar').innerHTML = R.steps.map((x, k) => `<i class="${x.lane} ${k < s ? 'done' : k === s ? 'now' : ''}" data-k="${k}"></i>`).join('');
-  $('#r-bar').querySelectorAll('i').forEach((el) => el.addEventListener('click', () => { req.tl.pause(); $('#r-play').dataset.state = 'play'; req.tl.seek('k' + el.dataset.k, false); renderReq(+el.dataset.k, true); }));
+  $('#r-bar').querySelectorAll('i').forEach((el) => el.addEventListener('click', () => { req.tl.pause(); $('#r-play').dataset.state = 'play'; seeking = true; req.tl.seek('k' + el.dataset.k, false); seeking = false; renderReq(+el.dataset.k, true); }));
   if (anim) { const t = $('#r-body'); t.classList.remove('in'); void t.offsetWidth; t.classList.add('in'); }
   $('#r-layers-title').textContent = T(XUI.title);
   $('#r-layers-note').textContent = T(XUI.honest);
@@ -1210,9 +1223,11 @@ window.addEventListener('resize', () => { if (!$('#xray').hidden) drawLinks($('#
 $('#map-close').addEventListener('click', closeMap);
 $('#map').addEventListener('click', (e) => { if (e.target.id === 'map') closeMap(); });
 $('#map-q').addEventListener('input', renderMap);
+$('#rb-go').addEventListener('click', continueFromMap);
 $('#r-play').addEventListener('click', () => {
   if (!req) return;
   const b = $('#r-play');
+  if (riser.isDb && b.dataset.state === 'play') return continueFromMap();
   if (b.dataset.state === 'replay') { req.tl.restart(); b.dataset.state = 'pause'; }
   else if (b.dataset.state === 'pause') { req.tl.pause(); b.dataset.state = 'play'; }
   else { req.tl.play(); b.dataset.state = 'pause'; }
@@ -1278,6 +1293,7 @@ window.addEventListener('resize', () => {
   lastView = '';
   if (portrait() !== wasPortrait) { wasPortrait = portrait(); layout(false); }
   setView(mode);
+  if (riser.map) fly(mapShot(riser.map), 0.6);
   if (mode === 'hero') fly(fitAll(), 0.6);
   else if (mode === 'station') fly(frameStation(STATIONS[current].id), 0.6);
 });
@@ -1454,6 +1470,7 @@ function closeXray() { $('#xray').classList.remove('show'); setTimeout(() => ($(
 // readable slabs, linked by tubes; at the app and the result, a large phone
 // screen rises. The camera looks down at them, then the scenario goes on.
 const riser = { group: null, at: null, key: null };
+let seeking = false;
 const hasArabic = (s) => /[؀-ۿ]/.test(s);
 const FONT_UI = "'Thmanyah Sans', 'Segoe UI', Tahoma, sans-serif";
 const FONT_CODE = "Consolas, 'Cascadia Mono', 'Thmanyah Sans', ui-monospace, monospace";
@@ -1571,75 +1588,351 @@ function screenTexture(where, fields, color) {
 function clearRiser(now) {
   const g = riser.group;
   if (!g) return;
-  riser.group = null; riser.at = null; riser.key = null;
+  const wasMap = riser.isDb;
+  riser.group = null; riser.at = null; riser.key = null; riser.isDb = false; riser.map = null;
   document.body.classList.remove('rising');
+  if (wasMap) leaveMap();
   const drop = () => { world.remove(g); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); };
   if (now) return drop();
   gsap.to(g.position, { y: g.position.y - 2, duration: 0.5, ease: 'power2.in' });
   gsap.to(g.scale, { x: 0.6, y: 0.6, z: 0.6, duration: 0.5, ease: 'power2.in', onComplete: drop });
 }
 
-const SLAB_W = 4.4;
-function buildDbRiser(R) {
-  const X = XRAY[R.id];
-  const rows = X.layers.db.rows;
-  const group = new THREE.Group();
-  const rtl = lang === 'ar' ? -1 : 1;
-  const mains = rows.filter((r) => r.main), linked = rows.filter((r) => !r.main);
-  const made = {};
-  const place = (list, z, cols = 2) => list.forEach((r, k) => {
-    const t = rowTexture(r, R.color);
-    const h = SLAB_W * t.aspect;
-    const n = Math.min(cols, list.length), c = k % n, row = Math.floor(k / n);
-    const slab = new THREE.Group();
-    const back = new THREE.Mesh(new RoundedBoxGeometry(SLAB_W + 0.12, 0.12, h + 0.12, 2, 0.05), new THREE.MeshStandardMaterial({ color: 0x2a2019, roughness: 0.6, metalness: 0.2 }));
-    back.position.y = -0.07;
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(SLAB_W, h), new THREE.MeshBasicMaterial({ map: t.tex, transparent: true }));
-    face.rotation.x = -Math.PI / 2;
-    slab.add(back, face);
-    slab.position.set(rtl * (c - (n - 1) / 2) * (SLAB_W + 0.7), 0, z(h, row));
-    slab.rotation.x = 0.32;   // tilted toward the viewer
-    slab.userData = { h, t, r };
-    group.add(slab);
-    made[r.key] = slab;
-  });
-  const dMain = Math.max(...mains.map((r) => SLAB_W * rowTexture(r, R.color).aspect));
-  const mainRows = Math.ceil(mains.length / 2);
-  place(mains, (h, row) => row * (dMain + 0.9), 2);
-  if (linked.length) place(linked, (h, row) => -(dMain / 2 + h / 2 + 1.8) - row * 5.2, 4);
-  group.userData.mainBox = { w: Math.min(2, mains.length) * (SLAB_W + 0.7), d: mainRows * (dMain + 0.9), z0: -dMain / 2, dMain };
-  // tubes: from each foreign-key value to the row it points to
-  group.updateMatrixWorld(true);
-  const pointOn = (slab, u, v) => slab.localToWorld(new THREE.Vector3((u - 0.5) * SLAB_W, 0.02, (v - 0.5) * slab.userData.h)).sub(group.position);
-  const tubeMat = new THREE.MeshStandardMaterial({ color: R.color, roughness: 0.35, metalness: 0.3, emissive: R.color, emissiveIntensity: 0.35 });
-  const dotMat = new THREE.MeshStandardMaterial({ color: R.color, emissive: R.color, emissiveIntensity: 0.6 });
-  rows.forEach((r) => {
-    const from = made[r.key];
-    r.cols.forEach(([, , fk], i) => {
-      const to = fk && made[fk];
-      if (!to || to === from) return;
-      const a = pointOn(from, 0.5, from.userData.t.rowY(i));
-      const side = Math.sign(to.position.x - from.position.x) || (rtl > 0 ? -1 : 1);
-      a.x = from.position.x + side * SLAB_W / 2;
-      const b = pointOn(to, 0.5, 0.04);
-      const mid = a.clone().add(b).multiplyScalar(0.5); mid.y += 1.4;
-      const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.045, 8, false), tubeMat);
-      tube.userData.link = true;
-      const d1 = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), dotMat); d1.position.copy(a);
-      const d2 = d1.clone(); d2.position.copy(b);
-      group.add(tube, d1, d2);
+// ───────────────────────────────────────────── v8: the data map rises
+// A full ER map of the rows this scenario touches: one raised card per row
+// (table, classes, every column with PK / FK marks and values), relation lines
+// on the board from each FK row to the parent's PK row, numbered and listed.
+const U = 0.0105;                       // world units per layout unit
+const ER = { HEAD: 54, CLS: 64, ROW: 36, PAD: 12, MAXH: 820, GAP: 26 };
+const ERT = {
+  linked: L('not read in this request', 'لم يُقرأ في هذا الطلب'),
+  rel: L('Relations', 'العلاقات'),
+  title: L('Database · what this request touches', 'قاعدة البيانات · ما يلمسه هذا الطلب'),
+  pk: L('primary key', 'مفتاح أساسي'), fk: L('foreign key', 'مفتاح أجنبي'),
+  changed: L('changed', 'تغيّر'),
+  many: (c, p) => L(`each ${c} row points to one ${p} row`, `كل صف في ${c} يشير إلى صف واحد في ${p}`),
+  one: (c, p) => L(`each ${p} row has at most one ${c} row`, `لكل صف في ${p} صف واحد على الأكثر في ${c}`),
+  go: L('Continue', 'أكمل'),
+  hint: L('Tap a table to zoom in · tap the board to see all', 'اضغط على جدول لتقرّب عليه · اضغط على اللوح لترى الكل'),
+};
+function L(en, ar) { return { en, ar }; }
+const OPC = { INSERT: '#8ba689', UPDATE: '#d9a45b', SELECT: '#b9c7d8' };
+
+function unitCanvas(wu, hu, res) {
+  const [c, g] = canvasCard(Math.round(wu * res), Math.round(hu * res));
+  g.scale(res, res);
+  return [c, g];
+}
+function texOf(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+const cardH = (n) => (n.stub ? ER.HEAD + ER.ROW + 30 : ER.HEAD + ER.CLS + n.cols.length * ER.ROW + ER.PAD);
+const measureCtx = document.createElement('canvas').getContext('2d');
+const mw = (font, t) => { measureCtx.font = font; return measureCtx.measureText(t).width; };
+const cardW = (n) => {
+  if (n.stub) return Math.max(230, mw(`700 23px ${FONT_CODE}`, n.table) + 90);
+  const K = CLASSES[n.table] || { orm: '—', api: '—', dart: '—' };
+  const head = 14 + mw(`700 13px ${FONT_CODE}`, n.op || 'SELECT') + 24 + mw(`700 23px ${FONT_CODE}`, n.table) + 80;
+  const cls = 2 * (Math.max(mw(`600 11px ${FONT_CODE}`, 'SQLAlchemy') + 6 + mw(`600 15.5px ${FONT_CODE}`, K.orm), mw(`600 11px ${FONT_CODE}`, 'Dart') + 6 + mw(`600 15.5px ${FONT_CODE}`, K.dart)) + 14);
+  const api = mw(`600 11px ${FONT_CODE}`, 'Pydantic') + 6 + mw(`600 15.5px ${FONT_CODE}`, K.api) + 30;
+  return Math.ceil(Math.min(520, Math.max(n.main ? 410 : 350, head, cls, api)));
+};
+const rowY = (n, i) => n.y + (n.stub ? ER.HEAD : ER.HEAD + ER.CLS) + i * ER.ROW + ER.ROW / 2;
+
+function erLayout(R) {
+  const rows = XRAY[R.id].layers.db.rows;
+  const { nodes, edges } = erGraph(rows);
+  // depth: parents 0, children deeper
+  const lv = new Map();
+  const level = (n, d = 0) => {
+    if (lv.has(n)) return lv.get(n);
+    if (d > 12) return 0;
+    const ps = edges.filter((e) => e.from === n).map((e) => e.to);
+    const v = ps.length ? 1 + Math.max(...ps.map((p) => level(p, d + 1))) : 0;
+    lv.set(n, v); return v;
+  };
+  nodes.forEach((n) => { n.w = cardW(n); n.h = cardH(n); level(n); });
+  const maxL = Math.max(...nodes.map((n) => lv.get(n)));
+  // physical columns, deepest (the written rows) first
+  const cols = [];
+  for (let L0 = maxL; L0 >= 0; L0--) {
+    let list = nodes.filter((n) => lv.get(n) === L0);
+    if (!list.length) continue;
+    if (cols.length) {
+      const bary = (n) => {
+        const ys = edges.filter((e) => e.to === n && e.from.y !== undefined).map((e) => rowY(e.from, e.row));
+        return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 1e6;
+      };
+      list = list.map((n, k) => [bary(n), k, n]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+    }
+    // wrap a tall level into side-by-side sub-columns
+    let cur = [], hh = 0;
+    const flush = () => { if (cur.length) cols.push(cur); cur = []; hh = 0; };
+    list.forEach((n) => { if (cur.length && hh + n.h > ER.MAXH) flush(); cur.push(n); hh += n.h + ER.GAP; });
+    flush();
+    // vertical placement of the new columns (centred on 0)
+    cols.slice(-Math.max(1, cols.length)).forEach((col) => {
+      if (col.placed) return;
+      const tot = col.reduce((a, n) => a + n.h, 0) + ER.GAP * (col.length - 1);
+      let y = -tot / 2;
+      col.forEach((n) => { n.y = y; y += n.h + ER.GAP; });
+      col.placed = true;
     });
+  }
+  nodes.forEach((n) => (n.c = cols.findIndex((col) => col.includes(n))));
+  // lanes in the gutters: gutter g sits after column g
+  const lanes = cols.map(() => 0);
+  const top = Math.min(...nodes.map((n) => n.y));
+  let chan = 0;
+  edges.forEach((e) => {
+    const a = e.from.c, b = e.to.c;
+    e.adj = b === a + 1;
+    e.l1 = lanes[a]++;
+    if (!e.adj) { e.l2 = lanes[b - 1]++; e.ch = chan++; }
   });
-  // thin threads from the database top up to the slabs: they came from there
-  const threadMat = new THREE.LineBasicMaterial({ color: R.color, transparent: true, opacity: 0.45 });
-  Object.values(made).forEach((s) => {
-    if (!mains.some((m) => made[m.key] === s)) return;
-    const pts = [new THREE.Vector3(0, -2.2, 0), new THREE.Vector3(s.position.x, -0.1, s.position.z)];
-    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), threadMat));
+  const gw = lanes.map((k) => 58 + Math.max(0, k - 1) * 18);
+  let x = 0;
+  cols.forEach((col, c) => {
+    const w = Math.max(...col.map((n) => n.w));
+    col.forEach((n) => (n.x = x + (w - n.w) / 2));
+    col.x = x; col.w = w;
+    x += w + (c < cols.length - 1 ? gw[c] : 0);
   });
-  const box = new THREE.Box3().setFromObject(group);
-  return { group, box };
+  const contentW = x;
+  const laneX = (g, k) => cols[g].x + cols[g].w + 28 + k * 18;
+  const yT = (k) => top - 34 - k * 18;
+  edges.forEach((e) => {
+    const f = e.from, p = e.to;
+    const y1 = rowY(f, e.row), y2 = rowY(p, e.toRow);
+    const sx = f.x + f.w, ex = p.x;
+    if (e.adj) {
+      const lx = laneX(f.c, e.l1);
+      e.pts = [[sx, y1], [lx, y1], [lx, y2], [ex, y2]];
+      e.badge = [lx, (y1 + y2) / 2];
+    } else {
+      const l1 = laneX(f.c, e.l1), l2 = laneX(p.c - 1, e.l2), t = yT(e.ch);
+      e.pts = [[sx, y1], [l1, y1], [l1, t], [l2, t], [l2, y2], [ex, y2]];
+      e.badge = [(l1 + l2) / 2, t];
+    }
+  });
+  const placed = [];
+  edges.forEach((e) => {
+    let [bx, by] = e.badge, tries = 0;
+    while (placed.some(([x, y]) => Math.hypot(x - bx, y - by) < 32) && tries++ < 12) { if (e.adj) by += 34; else bx += 34; }
+    e.badge = [bx, by]; placed.push(e.badge);
+  });
+  const minY = Math.min(top - 34 - Math.max(0, chan) * 18, top);
+  const maxY = Math.max(...nodes.map((n) => n.y + n.h));
+  return { nodes, edges, cols, contentW, minY, maxY };
+}
+
+function drawCard(n, color, res) {
+  const [c, g] = unitCanvas(n.w, n.h, res);
+  const col = css(color);
+  roundRect2(g, 2, 2, n.w - 4, n.h - 4, 14);
+  g.fillStyle = n.stub ? '#100c09' : '#15100c'; g.fill();
+  g.lineWidth = n.main ? 3.5 : 2;
+  if (n.stub) g.setLineDash([7, 6]);
+  g.strokeStyle = n.main ? col : n.stub ? '#4a3a2d' : '#6a5440'; g.stroke(); g.setLineDash([]);
+  g.save(); roundRect2(g, 2, 2, n.w - 4, ER.HEAD, 14); g.clip();
+  g.fillStyle = n.main ? col + '30' : n.stub ? '#17120e' : '#241b15'; g.fillRect(0, 0, n.w, ER.HEAD); g.restore();
+  let x = 14;
+  if (!n.stub) {
+    const op = n.op || 'SELECT';
+    g.font = `700 13px ${FONT_CODE}`;
+    const ow = g.measureText(op).width + 14;
+    roundRect2(g, x, 15, ow, 22, 6); g.fillStyle = OPC[op.split(' ')[0]] || '#b9c7d8'; g.fill();
+    g.fillStyle = '#15100c'; g.fillText(op, x + 7, 31);
+    x += ow + 10;
+  }
+  g.font = `700 23px ${FONT_CODE}`; g.fillStyle = n.stub ? '#a89a83' : '#f8f7f2';
+  const idTxt = '#' + n.key.split('#')[1];
+  g.fillText(fitText(g, n.table, n.w - x - 70), x, 35);
+  g.font = `500 16px ${FONT_CODE}`; g.fillStyle = '#b3a690'; g.textAlign = 'right'; g.fillText(idTxt, n.w - 14, 32); g.textAlign = 'left';
+  let y0 = ER.HEAD;
+  if (!n.stub) {
+    const K = CLASSES[n.table] || { orm: '—', api: '—', dart: '—' };
+    const seg = (label, name, sx, sy, max) => {
+      g.font = `600 11px ${FONT_CODE}`; g.fillStyle = '#857761'; g.fillText(label, sx, sy);
+      const lw = g.measureText(label).width + 6;
+      g.font = `600 15.5px ${FONT_CODE}`; g.fillStyle = name === '—' ? '#6d6153' : '#e9c88f';
+      g.fillText(fitText(g, name, max - lw), sx + lw, sy);
+    };
+    const half = (n.w - 28) / 2;
+    seg('SQLAlchemy', K.orm, 14, y0 + 24, half);
+    seg('Dart', K.dart, 14 + half + 8, y0 + 24, half - 8);
+    seg('Pydantic', K.api, 14, y0 + 50, n.w - 28);
+    g.fillStyle = 'rgba(201,178,143,.18)'; g.fillRect(12, y0 + ER.CLS - 2, n.w - 24, 1);
+    y0 += ER.CLS;
+  }
+  const pk = pkOf(n.table);
+  n.cols.forEach(([name, v], i) => {
+    const y = y0 + i * ER.ROW;
+    const fe = n.fkEdges && n.fkEdges[i];
+    if ((n.changed || []).includes(name)) { g.fillStyle = 'rgba(217,164,91,.22)'; g.fillRect(6, y + 2, n.w - 12, ER.ROW - 3); }
+    if (i) { g.fillStyle = 'rgba(201,178,143,.08)'; g.fillRect(12, y, n.w - 24, 1); }
+    // key badges
+    let bx = 12;
+    if (name === pk) {
+      roundRect2(g, bx, y + 8, 32, 21, 5); g.fillStyle = '#e0b56a'; g.fill();
+      g.font = `800 12px ${FONT_CODE}`; g.fillStyle = '#1a130d'; g.fillText('PK', bx + 7, y + 23);
+      bx += 34;
+    }
+    if (fe) {
+      const t = 'FK' + fe.n;
+      g.font = `800 12px ${FONT_CODE}`;
+      const tw = g.measureText(t).width + 12;
+      roundRect2(g, bx, y + 8, tw, 21, 5); g.fillStyle = col + '55'; g.fill();
+      g.lineWidth = 1.2; g.strokeStyle = col; g.stroke();
+      g.fillStyle = '#fbf6ea'; g.fillText(t, bx + 6, y + 23);
+    }
+    const nx = n.both ? 112 : 84;
+    g.font = `500 16px ${FONT_CODE}`; g.fillStyle = name === pk ? '#f0d29b' : '#b2a48d';
+    const vx = nx + Math.round((n.w - nx) * 0.46);
+    g.fillText(fitText(g, name, vx - nx - 8), nx, y + 24);
+    const val = v === null || v === undefined ? 'NULL' : String(v);
+    g.font = `${fe || name === pk ? 700 : 500} 16.5px ${hasArabic(val) ? FONT_UI : FONT_CODE}`;
+    g.fillStyle = v === null ? '#7d7266' : fe || name === pk ? '#f0c98d' : typeof v === 'number' ? '#f0c98d' : typeof v === 'boolean' ? '#b9c7d8' : '#efe6d6';
+    drawText(g, val, vx, y + 24, n.w - vx - 12, false);
+  });
+  if (n.stub) { g.font = `500 13px ${FONT_UI}`; g.fillStyle = '#857761'; drawText(g, T(ERT.linked), 14, n.h - 12, n.w - 28, false); }
+  return texOf(c);
+}
+
+function drawBoard(R, lay, W, H, ox, oy, res, rtl) {
+  const [c, g] = unitCanvas(W, H, res);
+  const col = css(R.color);
+  roundRect2(g, 3, 3, W - 6, H - 6, 26);
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#201812'); grd.addColorStop(1, '#16110d');
+  g.fillStyle = grd; g.fill();
+  g.lineWidth = 4; g.strokeStyle = '#7a5f3e'; g.stroke();
+  // faint grid
+  g.fillStyle = 'rgba(201,178,143,.05)';
+  for (let gx = 40; gx < W; gx += 40) g.fillRect(gx, 130, 1, H - 160);
+  // header
+  const ar = lang === 'ar';
+  const hx = (x, w = 0) => (ar ? W - x - w : x);
+  g.font = `700 30px ${FONT_UI}`; g.fillStyle = '#f8f7f2';
+  drawText(g, T(R.name) + ' · ' + T(ERT.title), 48, 56, W - 96 - 560, ar);
+  g.font = `500 18px ${FONT_UI}`; g.fillStyle = '#c9bba2';
+  drawText(g, T(XRAY[R.id].layers.db.note), 48, 92, W - 96, ar);
+  // legend chips (opposite side of the title)
+  const chips = [['PK', '#e0b56a', '#1a130d', T(ERT.pk)], ['FK', col + '55', '#fbf6ea', T(ERT.fk)], ['INSERT', OPC.INSERT, '#15100c', ''], ['UPDATE', OPC.UPDATE, '#15100c', ''], ['SELECT', OPC.SELECT, '#15100c', '']];
+  let lx = 48;
+  g.font = `800 13px ${FONT_CODE}`;
+  const parts = chips.map(([t, bg, fg, lab]) => {
+    g.font = `800 13px ${FONT_CODE}`; const tw = g.measureText(t).width + 14;
+    g.font = `500 14px ${FONT_UI}`; const lw = lab ? g.measureText(lab).width + 8 : 0;
+    return { t, bg, fg, lab, tw, lw, w: tw + lw + 14 };
+  });
+  const totalW = parts.reduce((a, p) => a + p.w, 0);
+  lx = W - 48 - totalW;
+  parts.forEach((p) => {
+    const x0 = ar ? W - lx - p.w + 14 : lx;
+    roundRect2(g, x0, 36, p.tw, 22, 6); g.fillStyle = p.bg; g.fill();
+    g.font = `800 13px ${FONT_CODE}`; g.fillStyle = p.fg; g.fillText(p.t, x0 + 7, 52);
+    if (p.lab) { g.font = `500 14px ${FONT_UI}`; g.fillStyle = '#b3a690'; g.fillText(p.lab, x0 + p.tw + 6, 52); }
+    lx += p.w;
+  });
+  g.fillStyle = 'rgba(201,178,143,.2)'; g.fillRect(40, 118, W - 80, 1);
+  // relation lines (mirrored for Arabic)
+  const P = ([x, y]) => [rtl ? W - (ox + x) : ox + x, oy + y];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  lay.edges.forEach((e) => {
+    const pts = e.pts.map(P);
+    g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.lineWidth = 7; g.strokeStyle = 'rgba(10,7,5,.75)'; g.stroke();
+    g.lineWidth = 3; g.strokeStyle = col; g.stroke();
+    // ends: crow's foot (many) at the child, double bar (one) at the parent
+    const [ax, ay] = pts[0], [bx] = pts[1];
+    const d = Math.sign(bx - ax) || 1;
+    g.lineWidth = 2.5;
+    g.beginPath();
+    if (e.one) { g.moveTo(ax + d * 12, ay - 9); g.lineTo(ax + d * 12, ay + 9); }
+    else { g.moveTo(ax + d * 16, ay); g.lineTo(ax + d * 2, ay - 10); g.moveTo(ax + d * 16, ay); g.lineTo(ax + d * 2, ay + 10); g.moveTo(ax + d * 16, ay); g.lineTo(ax + d * 2, ay); }
+    const [zx, zy] = pts[pts.length - 1], [yx] = pts[pts.length - 2];
+    const d2 = Math.sign(yx - zx) || 1;
+    g.moveTo(zx + d2 * 8, zy - 9); g.lineTo(zx + d2 * 8, zy + 9);
+    g.moveTo(zx + d2 * 14, zy - 9); g.lineTo(zx + d2 * 14, zy + 9);
+    g.stroke();
+    g.beginPath(); g.arc(zx + d2 * 2, zy, 4.5, 0, Math.PI * 2); g.fillStyle = col; g.fill();
+  });
+  // numbered badges on the lines
+  lay.edges.forEach((e) => {
+    const [x, y] = P(e.badge);
+    g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.fillStyle = '#15100c'; g.fill();
+    g.lineWidth = 2.5; g.strokeStyle = col; g.stroke();
+    g.font = `800 14px ${FONT_CODE}`; g.fillStyle = '#fbf6ea'; g.textAlign = 'center'; g.fillText(String(e.n), x, y + 5); g.textAlign = 'left';
+  });
+  // the list of relations
+  const ly = oy + lay.maxY + 46;
+  g.fillStyle = 'rgba(201,178,143,.2)'; g.fillRect(40, ly - 24, W - 80, 1);
+  g.font = `700 20px ${FONT_UI}`; g.fillStyle = '#f8f7f2';
+  drawText(g, T(ERT.rel), 48, ly + 6, 300, ar);
+  const ncol = Math.max(1, Math.min(3, Math.floor((W - 96) / 600)));
+  const cw = (W - 96) / ncol;
+  lay.edges.forEach((e, k) => {
+    const cx = 48 + (k % ncol) * cw, cy = ly + 30 + Math.floor(k / ncol) * 58;
+    const x0 = ar ? W - cx - cw : cx;
+    const bxp = ar ? x0 + cw - 16 : x0 + 14;
+    g.beginPath(); g.arc(bxp, cy + 12, 12, 0, Math.PI * 2); g.fillStyle = '#15100c'; g.fill(); g.lineWidth = 2; g.strokeStyle = col; g.stroke();
+    g.font = `800 12px ${FONT_CODE}`; g.fillStyle = '#fbf6ea'; g.textAlign = 'center'; g.fillText(String(e.n), bxp, cy + 16); g.textAlign = 'left';
+    const tx = ar ? x0 : x0 + 36, tw = cw - 48;
+    g.font = `600 17px ${FONT_CODE}`; g.fillStyle = '#e9c88f';
+    const card = e.one ? '1:1' : 'N:1';
+    const s = `${e.from.table}.${e.col} → ${e.to.table}.${pkOf(e.to.table)}   ${card}`;
+    g.direction = 'ltr'; g.textAlign = ar ? 'right' : 'left';
+    g.fillText(fitText(g, s, tw), ar ? tx + tw : tx, cy + 17);
+    g.textAlign = 'left';
+    g.font = `500 16px ${FONT_UI}`; g.fillStyle = '#b3a690';
+    drawText(g, T((e.one ? ERT.one : ERT.many)(e.from.table, e.to.table)), tx, cy + 40, tw, ar);
+  });
+  return texOf(c);
+}
+
+function buildErMap(R) {
+  const lay = erLayout(R);
+  lay.nodes.forEach((n) => { n.fkEdges = {}; });
+  lay.edges.forEach((e) => (e.from.fkEdges[e.row] = e));
+  lay.nodes.forEach((n) => (n.both = n.cols.some(([c], i) => c === pkOf(n.table) && n.fkEdges[i])));
+  const rtl = lang === 'ar';
+  const M = 48;
+  const relRows = Math.ceil(lay.edges.length / Math.max(1, Math.min(3, Math.floor((Math.max(lay.contentW + 2 * M, 1200) - 96) / 600))));
+  const W = Math.max(lay.contentW + 2 * M, 1200);
+  const ox = (W - lay.contentW) / 2;
+  const oy = 150 - lay.minY;
+  const H = oy + lay.maxY + 46 + 30 + relRows * 58 + 30;
+  const res = Math.min(2.4, 8192 / Math.max(W, H));
+  const group = new THREE.Group();
+  const board = new THREE.Group();
+  const body = new THREE.Mesh(new RoundedBoxGeometry(W * U, H * U, 0.24, 3, 0.1), new THREE.MeshStandardMaterial({ color: 0x2a1f17, roughness: 0.55, metalness: 0.35 }));
+  body.receiveShadow = true;
+  const faceMat = new THREE.MeshBasicMaterial({ map: drawBoard(R, lay, W, H, ox, oy, res, rtl), color: 0xe4e0d8, toneMapped: false });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(W * U, H * U), faceMat);
+  face.position.z = 0.125;
+  board.add(body, face);
+  group.add(board);
+  const cards = [];
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1b1410, roughness: 0.5, metalness: 0.25 });
+  lay.nodes.forEach((n) => {
+    const x = rtl ? W - (ox + n.x) - n.w : ox + n.x;
+    const card = new THREE.Group();
+    const b = new THREE.Mesh(new RoundedBoxGeometry(n.w * U, n.h * U, 0.09, 2, 0.04), bodyMat);
+    b.castShadow = true;
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(n.w * U, n.h * U), new THREE.MeshBasicMaterial({ map: drawCard(n, R.color, res), color: 0xe4e0d8, toneMapped: false, transparent: true }));
+    f.position.z = 0.047;
+    card.add(b, f);
+    card.position.set((x + n.w / 2 - W / 2) * U, (H / 2 - (oy + n.y + n.h / 2)) * U, 0.2);
+    card.userData.z = 0.2;
+    card.userData.size = [n.w * U, n.h * U];
+    group.add(card);
+    cards.push(card);
+  });
+  group.rotation.x = -0.06;
+  return { group, cards, w: W * U, h: H * U };
 }
 
 function buildPhoneRiser(R, kind) {
@@ -1662,7 +1955,8 @@ function showRiser(R, st) {
   if (riser.key === key) return;
   clearRiser(true);
   const isDb = st.at === 'data';
-  const built = isDb ? buildDbRiser(R) : buildPhoneRiser(R, st.at === 'output' ? 'after' : 'screen');
+  if (isDb) return showMap(R, st, key);
+  const built = buildPhoneRiser(R, st.at === 'output' ? 'after' : 'screen');
   if (!built) return;
   const base = slotOf(st.at);
   const g = built.group;
@@ -1683,21 +1977,94 @@ function riserShot(st, R) {
   const vf = THREE.MathUtils.degToRad(camera.fov);
   const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
   const free = portrait() ? 0.94 : 0.46;
-  if (isDb) {
-    const mb = buildDbRiser(R).group.userData.mainBox;
-    const cz = mb.z0 + mb.d / 2 - 1.4;   // lean back a little so the linked row's names show
-    const target = new THREE.Vector3(base.x, 5.2, base.z + 0.6 + cz);
-    const dist = Math.max((mb.w / 2 + 0.6) / Math.tan((hf * free) / 2), (mb.d / 2 + 3.2) / Math.tan(vf / 2));
-    const dir = new THREE.Vector3(0, 1, 0.62).normalize();
-    return { pos: target.clone().add(dir.multiplyScalar(dist)), target };
-  }
   const target = new THREE.Vector3(base.x, 5.6, base.z + 1.2);
   const dist = Math.max(4.2 / Math.tan(vf / 2), 2.6 / Math.tan((hf * free) / 2));
   const dir = new THREE.Vector3(0, 0.18, 1).normalize();
   return { pos: target.clone().add(dir.multiplyScalar(dist)), target };
 }
 function wantsRiser(st) {
-  return st.at === 'data' || (st.at === 'app' && st.lane === 'go') || (st.at === 'output' && st.out);
+  return (st.at === 'app' && st.lane === 'go') || (st.at === 'output' && st.out);
+}
+
+// the map: rises over the data station, the side card steps aside, the
+// scenario waits until «Continue»
+function mapShot(m) {
+  const vf = THREE.MathUtils.degToRad(camera.fov);
+  const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+  const fw = portrait() ? 0.98 : 0.96, fh = portrait() ? 0.7 : 0.76;
+  const dist = Math.max((m.w / 2) / Math.tan((hf * fw) / 2), (m.h / 2) / Math.tan((vf * fh) / 2)) + 0.3;
+  // the board sits a little high: the continue bar lives under it
+  const target = m.center.clone().add(new THREE.Vector3(0, -m.h * 0.045, 0));
+  const n = new THREE.Vector3(0, Math.sin(0.06), Math.cos(0.06));
+  return { pos: target.clone().add(n.multiplyScalar(dist)), target };
+}
+function showMap(R, st, key) {
+  const m = buildErMap(R);
+  const base = slotOf('data');
+  const g = m.group;
+  const y = 3.6 + m.h / 2;
+  g.position.set(base.x, 2.4, base.z + 3.2);
+  m.center = new THREE.Vector3(base.x, y, base.z + 3.2);
+  world.add(g);
+  castShadows(g);
+  g.scale.setScalar(0.12);
+  gsap.to(g.position, { y, duration: 1.2, ease: 'power3.out' });
+  gsap.to(g.scale, { x: 1, y: 1, z: 1, duration: 1.2, ease: 'power3.out' });
+  m.cards.forEach((c, i) => {
+    c.scale.setScalar(0.001);
+    gsap.fromTo(c.position, { z: 1.6 }, { z: c.userData.z, duration: 0.7, delay: 0.9 + i * 0.11, ease: 'back.out(1.4)' });
+    gsap.to(c.scale, { x: 1, y: 1, z: 1, duration: 0.6, delay: 0.9 + i * 0.11, ease: 'power2.out' });
+  });
+  riser.group = g; riser.at = 'data'; riser.key = key; riser.isDb = true; riser.map = m;
+  document.body.classList.add('rising', 'mapping');
+  gsap.to(view, { x: 0, y: 0, duration: 1.1, ease: 'power3.inOut', overwrite: true });
+  fly(mapShot(m), 1.6);
+  // on a phone the whole map is too small to read: start on the written row
+  if (portrait()) gsap.delayedCall(2.6, () => { if (riser.map === m) zoomCard(m.cards[0], 1.2); });
+  $('#rb-title').textContent = T(R.name) + ' · ' + T(st);
+  $('#rb-hint').textContent = T(ERT.hint);
+  $('#rb-go').textContent = T(ERT.go) + (lang === 'ar' ? ' ←' : ' →');
+  $('#rise-bar').hidden = false;
+}
+const mapRay = new THREE.Raycaster();
+let mapDown = null;
+labels.domElement.addEventListener('pointerdown', (e) => (mapDown = [e.clientX, e.clientY]));
+labels.domElement.addEventListener('pointerup', (e) => {
+  const m = riser.map;
+  if (!m || !mapDown || Math.hypot(e.clientX - mapDown[0], e.clientY - mapDown[1]) > 6) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  mapRay.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  const hit = mapRay.intersectObjects(m.cards, true)[0];
+  if (!hit) {
+    if (mapRay.intersectObject(m.group, true).length) fly(mapShot(m), 1.1);
+    return;
+  }
+  let card = hit.object;
+  while (card.parent && !m.cards.includes(card)) card = card.parent;
+  zoomCard(card);
+});
+function zoomCard(card, duration = 1.1) {
+  const p = card.getWorldPosition(new THREE.Vector3());
+  const [cw, ch] = card.userData.size;
+  const vf = THREE.MathUtils.degToRad(camera.fov);
+  const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+  // room for the card plus a margin of its lines on both sides
+  const dist = Math.max((cw * (portrait() ? 1.12 : 1.9)) / 2 / Math.tan(hf / 2), (ch * 1.25) / 2 / Math.tan(vf / 2)) + 0.2;
+  const n = new THREE.Vector3(0, Math.sin(0.06), Math.cos(0.06));
+  fly({ pos: p.clone().add(n.multiplyScalar(dist)), target: p }, duration);
+}
+function leaveMap() {
+  document.body.classList.remove('mapping');
+  $('#rise-bar').hidden = true;
+  if (mode === 'request') setView('request');
+}
+function continueFromMap() {
+  if (!req) return;
+  leaveMap();
+  clearRiser();
+  fly(frameStation('data'), 1.2);
+  req.tl.play();
+  $('#r-play').dataset.state = 'pause';
 }
 // test hook (only with ?debug): lets automated checks pause at an exact moment
 if (/debug/.test(location.search)) window.__qurb = { req: () => req, cam: () => [camera.position.toArray().map((v) => +v.toFixed(2)), controls.target.toArray().map((v) => +v.toFixed(2))], shot: (i, k) => { const R = REQUESTS[i]; const s = riserShot(R.steps[k], R); return [s.pos.toArray().map((v) => +v.toFixed(2)), s.target.toArray().map((v) => +v.toFixed(2))]; }, kids: () => req.tl.getChildren(false, true, false).map((c) => [+c.startTime().toFixed(2), +c.duration().toFixed(2), c.targets ? (c.targets()[0] === camera.position ? 'CAM' : c.targets()[0] === controls.target ? 'TGT' : '') : '']).filter((x) => x[2]) };
