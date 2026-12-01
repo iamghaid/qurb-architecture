@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>قُرب · كيف يعمل</title>
-  <meta name="description" content="جولة ثلاثية الأبعاد في طريقة عمل قُرب: من لمسة الشخص حتى قاعدة البيانات ثم رجوعه نتيجة." />
+  <meta name="description" content="جولة ثلاثية الأبعاد في طريقة عمل قُرب: من لمسة الشخص حتى جدول في قاعدة البيانات، ثم رجوع الرد." />
   <meta name="theme-color" content="#15100c" />
   <link rel="icon" href="/icon.png" type="image/png" />
   <link rel="preload" href="/fonts/thmanyah-Regular.woff2" as="font" type="font/woff2" crossorigin />
@@ -31,23 +31,37 @@
     </div>
   </section>
 
+  <!-- station card -->
   <article id="card" class="card panel">
-    <div class="kick"><span id="c-kicker"></span></div>
+    <div class="kick"><span id="c-kicker"></span><small id="c-where"></small></div>
     <h2 id="c-title"></h2>
     <h3 id="c-sub"></h3>
-    <p id="c-body"></p>
-    <ul id="c-points"></ul>
-    <div id="c-tech" class="tech"></div>
+    <div class="tabs"><button id="tab-over"></button><button id="tab-det"></button></div>
+    <div id="pane-over">
+      <p id="c-body"></p>
+      <ul id="c-points"></ul>
+    </div>
+    <div id="pane-det" hidden>
+      <dl id="c-details"></dl>
+    </div>
+    <button id="open-map" class="map-btn" hidden>
+      <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg>
+      <span></span>
+    </button>
     <div class="nav">
       <button id="c-back" class="btn ghost small"><span></span></button>
       <button id="c-next" class="btn primary small"><span></span></button>
     </div>
   </article>
 
+  <!-- request card -->
   <article id="rcard" class="card panel">
     <div id="req-list" class="reqs"></div>
-    <div class="where"><span id="r-where"></span><em id="r-out" hidden></em></div>
-    <p id="r-text"></p>
+    <div id="r-body">
+      <div class="where"><span id="r-where"></span><em id="r-lane" class="lane"></em><em id="r-out" class="outb" hidden></em><small id="r-count"></small></div>
+      <p id="r-text"></p>
+      <div id="r-pay" class="payload"><small id="r-kind"></small><pre id="r-code" dir="ltr"></pre></div>
+    </div>
     <div class="rfoot">
       <div id="r-bar" class="bar"></div>
       <button id="r-play" class="play" data-state="pause" aria-label="play">
@@ -62,6 +76,22 @@
     <div id="steps" class="steps"></div>
     <button id="req-tab" class="req-tab"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span></span></button>
   </nav>
+
+  <!-- data map -->
+  <div id="map" class="map" hidden>
+    <div class="map-box panel">
+      <header>
+        <div><h2 id="map-title"></h2><p id="map-sub"></p></div>
+        <div class="map-tools">
+          <input id="map-q" type="search" autocomplete="off" />
+          <small id="map-count"></small>
+          <button id="map-close" class="x">×</button>
+        </div>
+      </header>
+      <p id="map-legend" class="legend"></p>
+      <div id="map-grid" class="map-grid"></div>
+    </div>
+  </div>
 
   <script type="module" src="/src/main.js"></script>
 </body>

@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import gsap from 'gsap';
-import { STATIONS, REQUESTS, UI } from './data.js';
+import { STATIONS, REQUESTS, UI, ORDER, LANE_GO, LANE_BACK, TABLE_GROUPS, KIND } from './data.js';
 import './style.css';
 
 // ───────────────────────────────────────────── state
@@ -40,7 +40,7 @@ stage.appendChild(labels.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(INK);
-scene.fog = new THREE.Fog(INK, 40, 110);
+scene.fog = new THREE.Fog(INK, 50, 160);
 
 const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 300);
 camera.position.set(0, 30, 70);
@@ -367,6 +367,7 @@ const BUILD = {
 };
 
 // ───────────────────────────────────────────── stations
+const byId = {};
 const stations = STATIONS.map((S, i) => {
   const group = new THREE.Group();
   world.add(group);
@@ -374,11 +375,11 @@ const stations = STATIONS.map((S, i) => {
   const ped = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.35, 0.55, 72), dark(0x241b14));
   ped.position.y = -0.28;
   const top = new THREE.Mesh(new THREE.CircleGeometry(2.95, 72),
-    new THREE.MeshBasicMaterial({ map: starPattern(S.color, 2.2), transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending }));
+    new THREE.MeshBasicMaterial({ map: starPattern(S.color, 2.2), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }));
   top.rotation.x = -Math.PI / 2; top.position.y = 0.005;
   const rimPts = [];
   for (let k = 0; k <= 96; k++) { const a = k / 96 * Math.PI * 2; rimPts.push(new THREE.Vector3(Math.cos(a) * 3.12, 0.01, Math.sin(a) * 3.12)); }
-  const rimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(rimPts), new THREE.LineBasicMaterial({ color: glow(S.color, 2.2), toneMapped: false }));
+  const rimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(rimPts), new THREE.LineBasicMaterial({ color: glow(S.color, 2), toneMapped: false }));
   const focusRing = new THREE.Mesh(new THREE.RingGeometry(3.35, 3.5, 96), new THREE.MeshBasicMaterial({ color: glow(S.color, 2.6), transparent: true, opacity: 0, toneMapped: false, side: THREE.DoubleSide, depthWrite: false }));
   focusRing.rotation.x = -Math.PI / 2; focusRing.position.y = 0.02;
   const light = new THREE.PointLight(S.color, 0, 12, 1.6);
@@ -388,13 +389,14 @@ const stations = STATIONS.map((S, i) => {
   const obj = BUILD[S.obj]();
   group.add(obj);
 
+  // the only label: number + name + where it lives
   const el = document.createElement('div');
   el.className = 'st-label';
   el.style.setProperty('--c', css(S.color));
   const label = new CSS2DObject(el);
-  label.position.set(0, -0.7, 3.4);
+  label.position.set(0, -0.75, 3.45);
   group.add(label);
-  el.addEventListener('click', () => goStation(i));
+  el.addEventListener('click', () => { if (mode !== 'request') goStation(i); });
 
   const helpers = (S.helpers || []).map((h, k) => {
     const orb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), neon(S.color, 2.6));
@@ -408,39 +410,92 @@ const stations = STATIONS.map((S, i) => {
     return { orb, el: he, def: h, phase: (k / S.helpers.length) * Math.PI * 2 };
   });
 
-  return { def: S, i, group, obj, el, label, helpers, focusRing, light };
+  const st = { def: S, i, group, obj, el, label, helpers, focusRing, light };
+  byId[S.id] = st;
+  return st;
 });
 
-// ───────────────────────────────────────────── layout + path
-const pathGroup = new THREE.Group();
-world.add(pathGroup);
-let flow = null;
+// the table badge floats above the database while a scenario reads or writes it
+const badgeEl = document.createElement('div');
+badgeEl.className = 'tbadge';
+const badge = new CSS2DObject(badgeEl);
+badge.position.set(0, 5.3, 0);
+byId.data.group.add(badge);
 
-function slots() {
+// ───────────────────────────────────────────── layout + lanes
+const SPACING = 9.2;
+function slotOf(id) {
+  const k = ORDER.indexOf(id);
   const sign = lang === 'ar' ? -1 : 1;
-  return stations.map((s, i) => {
-    if (portrait()) return new THREE.Vector3(sign * (i % 2 ? 3.1 : -3.1), 0, -i * 7);
-    return new THREE.Vector3(sign * (i - 2.5) * 9, 0, -Math.pow(i - 2.5, 2) * 0.55);
-  });
+  if (portrait()) return new THREE.Vector3(0, 0, -k * 8.6);
+  return new THREE.Vector3(sign * (k - 2.5) * SPACING, 0, -Math.pow(k - 2.5, 2) * 0.45);
 }
+function laneOffset(lane) {
+  const d = 1.55;
+  if (portrait()) return new THREE.Vector3((lane === 'go' ? 1 : -1) * d * (lang === 'ar' ? -1 : 1), 0, 0);
+  return new THREE.Vector3(0, 0, lane === 'go' ? -d : d);
+}
+function lanePoint(id, lane, y = 0.12) { return slotOf(id).add(laneOffset(lane)).setY(y); }
+function uTurn(y) {
+  const a = lanePoint('data', 'go', y), b = lanePoint('data', 'back', y);
+  const out = slotOf('data').sub(slotOf('server')).normalize().multiplyScalar(4.2);
+  const c = slotOf('data').add(out).setY(y);
+  return new THREE.QuadraticBezierCurve3(a, c, b);
+}
+function laneCurve(lane, y) {
+  const seq = lane === 'go' ? LANE_GO : LANE_BACK;
+  const path = new THREE.CurvePath();
+  for (let i = 0; i < seq.length - 1; i++) path.add(new THREE.LineCurve3(lanePoint(seq[i], lane, y), lanePoint(seq[i + 1], lane, y)));
+  if (lane === 'go') path.add(uTurn(y));
+  return path;
+}
+
+const laneGroup = new THREE.Group();
+world.add(laneGroup);
+let flows = [];
+const LANE_COLOR = { go: 0xc9b28f, back: 0x8ba689 };
+const laneTags = {};
+for (const lane of ['go', 'back']) {
+  const el = document.createElement('div');
+  el.className = 'lane-tag ' + lane;
+  const o = new CSS2DObject(el);
+  world.add(o);
+  laneTags[lane] = { el, o };
+}
+
 function layout(animate) {
-  const pts = slots();
-  if (!animate) { stations.forEach((s, i) => s.group.position.copy(pts[i])); buildPath(); return; }
-  pathGroup.visible = false;
-  stations.forEach((s, i) => gsap.to(s.group.position, { x: pts[i].x, y: pts[i].y, z: pts[i].z, duration: 1.2, ease: 'power3.inOut' }));
-  gsap.delayedCall(1.22, () => { buildPath(); pathGroup.visible = true; });
+  const apply = () => {
+    stations.forEach((s) => s.group.position.copy(slotOf(s.def.id)));
+    buildLanes();
+  };
+  if (!animate) return apply();
+  laneGroup.visible = false;
+  stations.forEach((s) => { const p = slotOf(s.def.id); gsap.to(s.group.position, { x: p.x, y: p.y, z: p.z, duration: 1.2, ease: 'power3.inOut' }); });
+  gsap.delayedCall(1.22, () => { apply(); laneGroup.visible = true; });
 }
-function buildPath() {
-  pathGroup.clear();
-  const pts = stations.map((s) => s.group.position.clone().setY(0.25));
-  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 200, 0.07, 8, false),
-    new THREE.MeshBasicMaterial({ color: glow(0xc9b28f, 1.1), transparent: true, opacity: 0.55, toneMapped: false }));
-  pathGroup.add(tube);
-  const n = 46;
-  const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: glow(0xf1e2c4, 2.6), toneMapped: false }), n);
-  pathGroup.add(dots);
-  flow = { curve, dots, n };
+function buildLanes() {
+  laneGroup.clear();
+  flows = [];
+  for (const lane of ['go', 'back']) {
+    const curve = laneCurve(lane, 0.12);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 400, 0.075, 8, false),
+      new THREE.MeshBasicMaterial({ color: glow(LANE_COLOR[lane], 1.25), transparent: true, opacity: 0.7, toneMapped: false }));
+    laneGroup.add(tube);
+    const n = lane === 'go' ? 44 : 50;
+    const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: glow(LANE_COLOR[lane], 2.8), toneMapped: false }), n);
+    laneGroup.add(dots);
+    flows.push({ curve, dots, n });
+  }
+  // lane names sit next to the middle station, outside the pedestals
+  const mid = 'edge';
+  const off = (lane) => laneOffset(lane).normalize().multiplyScalar(portrait() ? 1.6 : 1.5);
+  laneTags.go.o.position.copy(lanePoint(mid, 'go', 0.3).add(off('go')).add(portrait() ? new THREE.Vector3(0, 0, -4.3) : new THREE.Vector3(4.6 * (lang === 'ar' ? 1 : -1), 0, 0)));
+  laneTags.back.o.position.copy(lanePoint(mid, 'back', 0.3).add(off('back')).add(portrait() ? new THREE.Vector3(0, 0, -4.3) : new THREE.Vector3(4.6 * (lang === 'ar' ? 1 : -1), 0, 0)));
+  const rtl = lang === 'ar';
+  const arrows = portrait() ? { go: '↑', back: '↓' } : { go: rtl ? '←' : '→', back: rtl ? '→' : '←' };
+  for (const lane of ['go', 'back']) {
+    laneTags[lane].el.innerHTML = `<i>${arrows[lane]}</i><b>${T(lane === 'go' ? UI.laneGo : UI.laneBack)}</b>`;
+  }
 }
 
 // ───────────────────────────────────────────── packet
@@ -450,12 +505,13 @@ const packet = {
   trail: [],
   hist: [],
   light: new THREE.PointLight(0xffffff, 0, 10, 1.5),
+  at: null,
 };
-packet.head.scale.setScalar(0.32);
+packet.head.scale.setScalar(0.34);
 world.add(packet.head, packet.light);
 for (let i = 0; i < 16; i++) {
   const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: (1 - i / 16) * 0.5, toneMapped: false, depthWrite: false }));
-  m.scale.setScalar(0.28 * (1 - i / 16));
+  m.scale.setScalar(0.3 * (1 - i / 16));
   world.add(m);
   packet.trail.push(m);
 }
@@ -468,7 +524,7 @@ function packetShow(v) {
   packet.head.visible = v;
   packet.trail.forEach((m) => (m.visible = v));
   packet.hist.length = 0;
-  gsap.to(packet.light, { intensity: v ? 16 : 0, duration: 0.5 });
+  gsap.to(packet.light, { intensity: v ? 14 : 0, duration: 0.5 });
 }
 function packetPlace(p) {
   packet.head.position.copy(p);
@@ -479,14 +535,36 @@ function packetPlace(p) {
 }
 packetShow(false);
 
-function hop(a, b) {
-  const pa = stations[a].group.position.clone().setY(1.2);
-  const pb = stations[b].group.position.clone().setY(1.2);
-  const mid = pa.clone().add(pb).multiplyScalar(0.5);
-  const forward = b === a + 1;
-  mid.y += forward ? 2.2 : 4.5;
-  if (!forward) mid.z += 2.5;
-  return new THREE.QuadraticBezierCurve3(pa, mid, pb);
+// The packet only ever moves along the lanes, never across the scene.
+const PY = 0.5;
+function arc(a, b, lift) {
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  mid.y += lift;
+  return new THREE.QuadraticBezierCurve3(a, mid, b);
+}
+function route(from, to) {
+  const path = new THREE.CurvePath();
+  let cur = { ...from };
+  const along = (lane, a, b) => {
+    const seq = lane === 'go' ? LANE_GO : LANE_BACK;
+    const ia = seq.indexOf(a), ib = seq.indexOf(b);
+    for (let i = ia; i < ib; i++) path.add(new THREE.LineCurve3(lanePoint(seq[i], lane, PY), lanePoint(seq[i + 1], lane, PY)));
+  };
+  if (cur.lane !== to.lane) {
+    if (cur.lane === 'go') {            // request reaches the data, turns, answer starts
+      along('go', cur.at, 'data');
+      path.add(uTurn(PY));
+      cur = { at: 'data', lane: 'back' };
+    } else if (LANE_GO.includes(cur.at)) {   // a new request from the same place
+      path.add(arc(lanePoint(cur.at, 'back', PY), lanePoint(cur.at, 'go', PY), 1.2));
+      cur.lane = 'go';
+    } else {                             // from the result back to the people
+      path.add(arc(lanePoint(cur.at, 'back', PY), lanePoint('people', 'go', PY), 1.6));
+      cur = { at: 'people', lane: 'go' };
+    }
+  }
+  along(to.lane, cur.at, to.at);
+  return path.curves.length ? path : null;
 }
 
 // ───────────────────────────────────────────── camera
@@ -501,37 +579,37 @@ function applyView() {
   else camera.setViewOffset(w, h, view.x * w, view.y * h, w, h);
 }
 function shiftFor(m) {
-  if (portrait()) return m === 'hero' ? { x: 0, y: -0.07 } : { x: 0, y: 0.2 };
+  if (portrait()) return m === 'hero' ? { x: 0, y: -0.12 } : { x: 0, y: 0.2 };
   if (m === 'hero') return { x: 0, y: -0.12 };
-  const side = lang === 'ar' ? -1 : 1;   // card sits on the inline-end side
-  return { x: side * 0.16, y: 0.04 };
+  const side = lang === 'ar' ? -1 : 1;   // the card sits on the inline-end side
+  return { x: side * 0.17, y: 0.04 };
 }
 function setView(m) { const s = shiftFor(m); gsap.to(view, { x: s.x, y: s.y, duration: 1.3, ease: 'power3.inOut', overwrite: true }); }
 
-function fitAll() {
-  const pts = slots();
+function fitAll(hero = mode === 'hero') {
   const box = new THREE.Box3();
-  pts.forEach((p) => box.expandByPoint(p));
-  box.min.add(new THREE.Vector3(-3.6, -1, -3.6));
-  box.max.add(new THREE.Vector3(3.6, 5, 3.6));
+  ORDER.forEach((id) => box.expandByPoint(slotOf(id)));
+  box.min.add(new THREE.Vector3(-3.8, -1, -3.8));
+  box.max.add(new THREE.Vector3(3.8, 5, 3.8));
+  if (!portrait()) { const o = slotOf('data').sub(slotOf('server')).normalize().multiplyScalar(4.4); box.expandByPoint(slotOf('data').add(o)); }
   const c = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
   const vf = THREE.MathUtils.degToRad(camera.fov);
   const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
   if (portrait()) {
-    const dir = new THREE.Vector3(0, 0.78, 0.72).normalize();
-    const d = Math.max((size.x / 2 + 1) / Math.tan(hf / 2), (size.z * 0.5) / Math.tan(vf / 2)) * 1.0;
+    const dir = new THREE.Vector3(0, 0.93, 0.38).normalize();
+    const d = Math.max((size.x / 2 + 1.2) / Math.tan(hf / 2), (size.z * 0.52) / Math.tan(vf / 2)) * (hero ? 1.25 : 1.12);
     return { pos: c.clone().add(dir.multiplyScalar(d)), target: c };
   }
-  const dir = new THREE.Vector3(0, 0.5, 1).normalize();
-  const d = Math.max((size.x / 2) / Math.tan(hf / 2), (size.y / 2 + 2) / Math.tan(vf / 2)) * 1.1;
+  const dir = new THREE.Vector3(0, 0.55, 1).normalize();
+  const d = Math.max((size.x / 2) / Math.tan(hf / 2), (size.y / 2 + 2.5) / Math.tan(vf / 2)) * 1.08;
   return { pos: c.clone().add(dir.multiplyScalar(d)), target: c };
 }
-function frameStation(i, wide) {
-  const p = slots()[i];
-  const target = new THREE.Vector3(p.x, 1.9, p.z);
-  const dist = (portrait() ? 21 : 15.5) * (wide ? 1.2 : 1);
-  const dir = new THREE.Vector3(0, 0.36, 1).normalize();
+function frameStation(id, wide) {
+  const p = slotOf(id);
+  const target = new THREE.Vector3(p.x, wide ? 2.4 : 1.9, p.z);
+  const dist = (portrait() ? 25 : 15.5) * (wide ? 1.22 : 1);
+  const dir = portrait() ? new THREE.Vector3(0, 0.62, 0.8).normalize() : new THREE.Vector3(0, 0.42, 1).normalize();
   return { pos: target.clone().add(dir.multiplyScalar(dist)), target };
 }
 function fly({ pos, target }, duration = 1.5) {
@@ -540,25 +618,39 @@ function fly({ pos, target }, duration = 1.5) {
 }
 
 // ───────────────────────────────────────────── focus
-function highlight(i) {
-  stations.forEach((s, k) => {
-    const on = k === i;
+function highlight(id) {
+  stations.forEach((s) => {
+    const on = s.def.id === id;
     s.el.classList.toggle('on', on);
-    s.el.classList.toggle('dim', i != null && !on);
+    s.el.classList.toggle('dim', id != null && !on);
     gsap.to(s.focusRing.material, { opacity: on ? 0.6 : 0, duration: 0.6 });
     gsap.to(s.light, { intensity: on ? 12 : 0, duration: 0.8 });
-    s.helpers.forEach((h) => { h.orb.visible = on; h.el.classList.toggle('show', on); });
+    s.helpers.forEach((h) => { h.orb.visible = on; h.el.classList.toggle('show', on); h.el.classList.remove('hot'); });
   });
 }
-function pop(i, color) {
-  const s = stations[i];
-  gsap.fromTo(s.obj.scale, { x: 1.12, y: 1.12, z: 1.12 }, { x: 1, y: 1, z: 1, duration: 0.7, ease: 'back.out(3)' });
+function pop(id, color) {
+  const s = byId[id];
+  gsap.fromTo(s.obj.scale, { x: 1.1, y: 1.1, z: 1.1 }, { x: 1, y: 1, z: 1, duration: 0.7, ease: 'back.out(3)' });
   if (color) s.focusRing.material.color.copy(glow(color, 3));
-  gsap.fromTo(s.focusRing.scale, { x: 0.9, y: 0.9, z: 0.9 }, { x: 1.15, y: 1.15, z: 1.15, duration: 0.8, yoyo: true, repeat: 1, ease: 'sine.inOut' });
+  gsap.fromTo(s.focusRing.scale, { x: 0.9, y: 0.9, z: 0.9 }, { x: 1.12, y: 1.12, z: 1.12, duration: 0.8, yoyo: true, repeat: 1, ease: 'sine.inOut' });
+}
+function showBadge(t, color) {
+  if (!t) { badgeEl.classList.remove('show'); return; }
+  badgeEl.style.setProperty('--c', css(color));
+  badgeEl.innerHTML = `<div class="tb-head"><em class="op ${t.op.toLowerCase()}">${t.op}</em><b>${t.name}</b></div><div class="tb-cols">${t.cols.map((c) => `<span>${c}</span>`).join('')}</div>`;
+  badgeEl.classList.remove('show'); void badgeEl.offsetWidth; badgeEl.classList.add('show');
+}
+function lightHelper(stationId, name) {
+  const s = byId[stationId];
+  const h = s && s.helpers.find((x) => x.def.en === name);
+  if (!h) return;
+  h.el.classList.add('hot');
+  gsap.fromTo(h.orb.scale, { x: 2.2, y: 2.2, z: 2.2 }, { x: 1, y: 1, z: 1, duration: 1, ease: 'elastic.out(1, 0.5)' });
 }
 
 // ───────────────────────────────────────────── UI
 const $ = (s) => document.querySelector(s);
+let tab = 'over';
 
 function renderText() {
   document.documentElement.lang = lang;
@@ -571,17 +663,26 @@ function renderText() {
   $('#go-start').textContent = T(UI.start);
   $('#go-watch').textContent = T(UI.watch);
   $('#req-tab span').textContent = T(UI.watch);
+  $('#tab-over').textContent = T(UI.overview);
+  $('#tab-det').textContent = T(UI.details);
+  $('#open-map span').textContent = T(UI.openTables);
+  $('#c-back span').textContent = T(UI.back);
+  $('#map-title').textContent = T(UI.dataMap);
+  $('#map-sub').textContent = T(UI.dataMapSub);
+  $('#map-legend').textContent = T(UI.legend);
+  $('#map-q').placeholder = T(UI.search);
+  $('#map-close').setAttribute('aria-label', T(UI.close));
   stations.forEach((s, i) => {
-    s.el.innerHTML = `<i>${i + 1}</i><b>${T(s.def.name)}</b>`;
+    s.el.innerHTML = `<i>${i + 1}</i><span><b>${T(s.def.name)}</b><small>${s.def.plaque}</small></span>`;
     s.helpers.forEach((h) => (h.el.textContent = T(h.def)));
   });
   $('#steps').innerHTML = STATIONS.map((S, i) => `<button data-i="${i}" style="--c:${css(S.color)}"><i>${i + 1}</i><span>${T(S.name)}</span></button>`).join('');
   $('#steps').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => goStation(+b.dataset.i)));
   $('#req-list').innerHTML = REQUESTS.map((r, i) => `<button data-i="${i}" style="--c:${css(r.color)}">${T(r.name)}</button>`).join('');
   $('#req-list').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => playRequest(+b.dataset.i)));
-  $('#c-back span').textContent = T(UI.back);
   if (mode === 'station') renderStation(false);
   if (mode === 'request' && req) renderReq(req.step, false);
+  if (!$('#map').hidden) renderMap();
   markSteps();
 }
 
@@ -599,11 +700,17 @@ function renderStation(anim = true) {
   const card = $('#card');
   card.style.setProperty('--c', css(S.color));
   $('#c-kicker').textContent = `${current + 1} / ${STATIONS.length}`;
+  $('#c-where').textContent = S.plaque;
   $('#c-title').textContent = T(S.name);
   $('#c-sub').textContent = T(S.title);
   $('#c-body').textContent = T(S.body);
   $('#c-points').innerHTML = S.points[lang].map((p) => `<li>${p}</li>`).join('');
-  $('#c-tech').innerHTML = S.tech.map((t) => `<span>${t}</span>`).join('');
+  $('#c-details').innerHTML = S.details.map(([k, v]) => `<div><dt>${typeof k === 'string' ? k : T(k)}</dt><dd>${typeof v === 'string' ? v : T(v)}</dd></div>`).join('');
+  $('#open-map').hidden = !S.tables;
+  $('#tab-over').classList.toggle('on', tab === 'over');
+  $('#tab-det').classList.toggle('on', tab === 'det');
+  $('#pane-over').hidden = tab !== 'over';
+  $('#pane-det').hidden = tab !== 'det';
   $('#c-back').disabled = current === 0;
   const last = current === STATIONS.length - 1;
   $('#c-next span').textContent = last ? T(UI.watch) : T(UI.next);
@@ -627,44 +734,80 @@ function goStation(i) {
   stopRequest();
   current = Math.max(0, Math.min(STATIONS.length - 1, i));
   setMode('station');
-  highlight(current);
-  pop(current, STATIONS[current].color);
-  fly(frameStation(current));
+  const id = STATIONS[current].id;
+  highlight(id);
+  pop(id, STATIONS[current].color);
+  fly(frameStation(id));
   renderStation();
   markSteps();
 }
 
+// ───────────────────────────────────────────── data map
+function renderMap() {
+  const q = $('#map-q').value.trim().toLowerCase();
+  const colHtml = (c) => {
+    const [name, ...rest] = c.split(' ');
+    const tag = rest.join(' ');
+    let badge = '';
+    if (tag.includes('PK')) badge += '<em class="pk">PK</em>';
+    if (tag.includes('GEO')) badge += '<em class="geo">GEO</em>';
+    const fk = tag.match(/→\s*(\w+)/);
+    if (fk) badge += `<em class="fk">→ ${fk[1]}</em>`;
+    const hit = q && name.toLowerCase().includes(q) ? ' hit' : '';
+    return `<li class="${hit.trim()}"><code>${name}</code>${badge}</li>`;
+  };
+  let shown = 0;
+  $('#map-grid').innerHTML = TABLE_GROUPS.map((g) => {
+    const tables = g.tables.filter((t) => !q || t.name.includes(q) || t.cols.some((c) => c.toLowerCase().includes(q)) || T(t.desc).toLowerCase().includes(q));
+    if (!tables.length) return '';
+    shown += tables.length;
+    return `<section class="grp" style="--c:${css(g.color)}"><h4><i></i>${T(g.name)}<small>${g.tables.length}</small></h4>${tables.map((t) => `
+      <article class="tbl"><header><code>${t.name}</code></header><p>${T(t.desc)}</p><ul>${t.cols.map(colHtml).join('')}</ul>${t.more ? `<footer>+ ${t.more} ${T(UI.more)}</footer>` : ''}</article>`).join('')}</section>`;
+  }).join('') || `<p class="none">${T(UI.noMatch)}</p>`;
+  $('#map-count').textContent = q ? `${shown} / 33` : '';
+}
+function openMap() { $('#map').hidden = false; renderMap(); requestAnimationFrame(() => $('#map').classList.add('show')); }
+function closeMap() { $('#map').classList.remove('show'); setTimeout(() => ($('#map').hidden = true), 300); }
+
 // ───────────────────────────────────────────── requests
 function playRequest(i) {
   stopRequest();
+  closeMap();
   const R = REQUESTS[i];
   setMode('request');
   packetColor(R.color);
-  const idx = R.steps.map((s) => STATIONS.findIndex((S) => S.id === s.at));
   const tl = gsap.timeline({ onUpdate: syncReq, onComplete: () => ($('#r-play').dataset.state = 'replay') });
   const times = [];
-  idx.forEach((si, k) => {
+  let prev = null;
+  R.steps.forEach((st, k) => {
     tl.addLabel('k' + k);
     times.push(tl.duration());
-    const shot = frameStation(si, true);
+    const shot = frameStation(st.at, true);
     tl.to(camera.position, { x: shot.pos.x, y: shot.pos.y, z: shot.pos.z, duration: 1.2, ease: 'power2.inOut' }, 'k' + k);
     tl.to(controls.target, { x: shot.target.x, y: shot.target.y, z: shot.target.z, duration: 1.2, ease: 'power2.inOut' }, 'k' + k);
-    tl.call(() => highlight(si), [], 'k' + k);
-    if (k > 0) {
-      const curve = hop(idx[k - 1], si);
-      const o = { t: 0 };
-      tl.fromTo(o, { t: 0 }, { t: 1, duration: 1.1, ease: 'sine.inOut', immediateRender: false, onUpdate: () => packetPlace(curve.getPointAt(o.t)) }, 'k' + k);
-      tl.call(() => pop(si, R.color), [], `k${k}+=1.1`);
+    tl.call(() => { highlight(st.at); showBadge(null); }, [], 'k' + k);
+    const laneColor = st.lane === 'go' ? R.color : 0x8ba689;
+    tl.call(() => packetColor(laneColor), [], 'k' + k);
+    let travel = 0;
+    if (prev) {
+      const curve = route(prev, st);
+      if (curve) {
+        travel = Math.max(0.7, Math.min(2.2, curve.getLength() / 12));
+        const o = { t: 0 };
+        tl.fromTo(o, { t: 0 }, { t: 1, duration: travel, ease: 'sine.inOut', immediateRender: false, onUpdate: () => packetPlace(curve.getPointAt(o.t)) }, 'k' + k);
+      }
     } else {
-      tl.call(() => { packetPlace(stations[si].group.position.clone().setY(1.2)); pop(si, R.color); }, [], 'k0');
+      tl.call(() => packetPlace(lanePoint(st.at, st.lane, PY)), [], 'k0');
     }
-    if (R.steps[k].out) tl.call(() => burst(stations[si].group.position.clone().setY(2.5), R.color), [], `k${k}+=1.2`);
-    tl.to({}, { duration: 2.5 }, `k${k}+=1.1`);
+    tl.call(() => { pop(st.at, laneColor); if (st.table) showBadge(st.table, R.color); if (st.helper) lightHelper(st.at, st.helper); }, [], `k${k}+=${travel}`);
+    if (st.out) tl.call(() => burst(slotOf(st.at).setY(2.6), R.color), [], `k${k}+=${travel + 0.1}`);
+    tl.to({}, { duration: 3.1 }, `k${k}+=${travel}`);
+    prev = { at: st.at, lane: st.lane };
   });
   times.push(tl.duration());
-  req = { i, tl, times, step: -1, idx };
+  req = { i, tl, times, step: -1 };
   packetShow(true);
-  packetPlace(stations[idx[0]].group.position.clone().setY(1.2));
+  packetPlace(lanePoint(R.steps[0].at, R.steps[0].lane, PY));
   $('#r-play').dataset.state = 'pause';
   renderReq(0, true);
 }
@@ -673,6 +816,7 @@ function stopRequest() {
   req.tl.kill();
   req = null;
   packetShow(false);
+  showBadge(null);
 }
 function syncReq() {
   if (!req) return;
@@ -688,12 +832,19 @@ function renderReq(s, anim) {
   const S = STATIONS.find((x) => x.id === st.at);
   const card = $('#rcard');
   card.style.setProperty('--c', css(R.color));
-  $('#r-where').innerHTML = `<i style="--c:${css(S.color)}">${STATIONS.indexOf(S) + 1}</i>${T(S.name)}`;
+  $('#r-where').innerHTML = `<i style="--c:${css(S.color)}">${STATIONS.indexOf(S) + 1}</i>${T(S.name)}<small>${S.plaque}</small>`;
+  $('#r-lane').className = 'lane ' + st.lane;
+  $('#r-lane').textContent = T(st.lane === 'go' ? UI.laneGo : UI.laneBack);
   $('#r-out').textContent = T(UI.result);
   $('#r-out').hidden = !st.out;
+  $('#r-count').textContent = `${s + 1} / ${R.steps.length}`;
   $('#r-text').textContent = st[lang];
-  $('#r-bar').innerHTML = R.steps.map((_, k) => `<i class="${k < s ? 'done' : k === s ? 'now' : ''}"></i>`).join('');
-  if (anim) { const t = $('#r-text'); t.classList.remove('in'); void t.offsetWidth; t.classList.add('in'); }
+  $('#r-kind').textContent = T(KIND[st.data.kind]);
+  $('#r-code').textContent = st.data.code;
+  $('#r-pay').className = 'payload ' + st.data.kind;
+  $('#r-bar').innerHTML = R.steps.map((x, k) => `<i class="${x.lane} ${k < s ? 'done' : k === s ? 'now' : ''}" data-k="${k}"></i>`).join('');
+  $('#r-bar').querySelectorAll('i').forEach((el) => el.addEventListener('click', () => { req.tl.pause(); $('#r-play').dataset.state = 'play'; req.tl.seek('k' + el.dataset.k, false); renderReq(+el.dataset.k, true); }));
+  if (anim) { const t = $('#r-body'); t.classList.remove('in'); void t.offsetWidth; t.classList.add('in'); }
   markSteps();
 }
 function burst(pos, color) {
@@ -723,6 +874,12 @@ $('#go-watch').addEventListener('click', () => playRequest(0));
 $('#req-tab').addEventListener('click', () => playRequest(req ? req.i : 0));
 $('#c-back').addEventListener('click', () => goStation(current - 1));
 $('#c-next').addEventListener('click', () => (current === STATIONS.length - 1 ? playRequest(0) : goStation(current + 1)));
+$('#tab-over').addEventListener('click', () => { tab = 'over'; renderStation(false); });
+$('#tab-det').addEventListener('click', () => { tab = 'det'; renderStation(false); });
+$('#open-map').addEventListener('click', openMap);
+$('#map-close').addEventListener('click', closeMap);
+$('#map').addEventListener('click', (e) => { if (e.target.id === 'map') closeMap(); });
+$('#map-q').addEventListener('input', renderMap);
 $('#r-play').addEventListener('click', () => {
   if (!req) return;
   const b = $('#r-play');
@@ -739,16 +896,17 @@ $('#lang').addEventListener('click', () => {
   layout(true);
   setView(mode === 'request' ? 'station' : mode);
   if (mode === 'hero') fly(fitAll(), 1.3);
-  else if (mode === 'station') fly(frameStation(current), 1.3);
+  else if (mode === 'station') fly(frameStation(STATIONS[current].id), 1.3);
   else if (running != null) gsap.delayedCall(1.3, () => playRequest(running));
 });
 window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') closeMap(); return; }
+  if (e.key === 'Escape') { if (!$('#map').hidden) return closeMap(); return goHome(); }
   const rtl = lang === 'ar';
   const fwd = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') || e.key === 'ArrowDown';
   const back = e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') || e.key === 'ArrowUp';
   if (mode === 'hero' && (fwd || e.key === 'Enter')) goStation(0);
   else if (mode === 'station') { if (fwd) $('#c-next').click(); if (back && current > 0) goStation(current - 1); }
-  if (e.key === 'Escape') goHome();
 });
 
 const ray = new THREE.Raycaster();
@@ -769,7 +927,7 @@ labels.domElement.addEventListener('pointermove', (ev) => {
   if (hoverI != null) stations[hoverI].el.classList.remove('hover');
   hoverI = i;
   if (i != null) stations[i].el.classList.add('hover');
-  labels.domElement.style.cursor = i != null ? 'pointer' : 'grab';
+  labels.domElement.style.cursor = i != null && mode !== 'request' ? 'pointer' : 'grab';
 });
 labels.domElement.addEventListener('pointerdown', (ev) => { downAt = [ev.clientX, ev.clientY]; });
 labels.domElement.addEventListener('pointerup', (ev) => {
@@ -790,7 +948,7 @@ window.addEventListener('resize', () => {
   if (portrait() !== wasPortrait) { wasPortrait = portrait(); layout(false); }
   setView(mode);
   if (mode === 'hero') fly(fitAll(), 0.6);
-  else if (mode === 'station') fly(frameStation(current), 0.6);
+  else if (mode === 'station') fly(frameStation(STATIONS[current].id), 0.6);
 });
 
 // ───────────────────────────────────────────── start
@@ -819,17 +977,17 @@ renderer.setAnimationLoop(() => {
     s.obj.userData.tick?.(t);
     s.helpers.forEach((h, k) => {
       if (!h.orb.visible) return;
-      const a = t * 0.55 + h.phase;
-      h.orb.position.set(Math.cos(a) * 3.9, 3.3 + Math.sin(t * 1.3 + k) * 0.25, Math.sin(a) * 2.2);
+      const a = t * 0.5 + h.phase;
+      h.orb.position.set(Math.cos(a) * 4.1, 3.4 + Math.sin(t * 1.3 + k) * 0.25, Math.sin(a) * 2.3);
     });
   });
-  if (flow) {
-    for (let k = 0; k < flow.n; k++) {
-      const u = ((k / flow.n) + t * 0.025) % 1;
-      tmpM.makeTranslation(flow.curve.getPointAt(u));
-      flow.dots.setMatrixAt(k, tmpM);
+  for (const f of flows) {
+    for (let k = 0; k < f.n; k++) {
+      const u = ((k / f.n) + t * 0.022) % 1;
+      tmpM.makeTranslation(f.curve.getPointAt(u));
+      f.dots.setMatrixAt(k, tmpM);
     }
-    flow.dots.instanceMatrix.needsUpdate = true;
+    f.dots.instanceMatrix.needsUpdate = true;
   }
   dust.rotation.y = Math.sin(t * 0.05) * 0.05;
   applyView();
