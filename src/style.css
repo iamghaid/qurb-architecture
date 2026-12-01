@@ -402,3 +402,5 @@ body[data-mode=hero] .svc-label { opacity: 0; }
   #rcard { height: 58vh; max-height: 58vh; overflow: hidden; }
   .docked .db { padding-inline: 0; }
 }
+
+body.rising .svc-label, body.rising .tile-label, body.rising .lane-tag, body.rising .st-label, body.rising .inner-title { opacity: 0 !important; transition: opacity .3s; }

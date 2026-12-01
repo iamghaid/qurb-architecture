@@ -938,6 +938,7 @@ function setMode(m) {
 }
 function goHome() {
   stopRequest();
+  clearRiser(true);
   if (walkTl) walkTl.kill();
   mini.show(false);
   setMode('hero');
@@ -1066,7 +1067,7 @@ function playRequest(i) {
     const shot = frameStation(st.at);
     tl.to(camera.position, { x: shot.pos.x, y: shot.pos.y, z: shot.pos.z, duration: 1.2, ease: 'power2.inOut' }, 'k' + k);
     tl.to(controls.target, { x: shot.target.x, y: shot.target.y, z: shot.target.z, duration: 1.2, ease: 'power2.inOut' }, 'k' + k);
-    tl.call(() => { highlight(st.at); showInner(st.at); mini.show(false); resetShelves(); services.forEach((s) => lightService(s, false)); }, [], 'k' + k);
+    tl.call(() => { highlight(st.at); showInner(st.at); mini.show(false); resetShelves(); services.forEach((s) => lightService(s, false)); if (riser.at && riser.at !== st.at) clearRiser(); }, [], 'k' + k);
     const laneColor = st.lane === 'go' ? R.color : 0x8ba689;
     tl.call(() => packet.color(laneColor), [], 'k' + k);
     let travel = 0;
@@ -1085,6 +1086,13 @@ function playRequest(i) {
     if (st.table) tl.call(() => tableOnShelf(st));
     const svc = st.helper && services.find((s) => s.def.match === st.helper);
     if (svc) tl.add(serviceTrip(svc, laneColor));
+    if (wantsRiser(st)) {
+      tl.call(() => showRiser(R, st));
+      const shot = riserShot(st, R);
+      tl.to(camera.position, { x: shot.pos.x, y: shot.pos.y, z: shot.pos.z, duration: 1.4, ease: 'power2.inOut' }, '+=0.2');
+      tl.to(controls.target, { x: shot.target.x, y: shot.target.y, z: shot.target.z, duration: 1.4, ease: 'power2.inOut' }, '<');
+      tl.to({}, { duration: 3.4 });
+    }
     if (st.out) tl.call(() => burst(slotOf(st.at).setY(2.6), R.color));
     tl.to({}, { duration: 2.6 });
     prev = { at: st.at, lane: st.lane };
@@ -1103,6 +1111,7 @@ function stopRequest() {
   packet.show(false);
   mini.show(false);
   resetShelves();
+  clearRiser(true);
   services.forEach((s) => lightService(s, false));
 }
 function syncReq() {
@@ -1439,3 +1448,256 @@ function openXray(i, active) {
   requestAnimationFrame(() => $('#xray').classList.add('show'));
 }
 function closeXray() { $('#xray').classList.remove('show'); setTimeout(() => ($('#xray').hidden = true), 300); }
+
+// ───────────────────────────────────────────── v7: the layer rises
+// When a request reaches the data, its rows rise out of the database as
+// readable slabs, linked by tubes; at the app and the result, a large phone
+// screen rises. The camera looks down at them, then the scenario goes on.
+const riser = { group: null, at: null, key: null };
+const hasArabic = (s) => /[؀-ۿ]/.test(s);
+const FONT_UI = "'Thmanyah Sans', 'Segoe UI', Tahoma, sans-serif";
+const FONT_CODE = "Consolas, 'Cascadia Mono', 'Thmanyah Sans', ui-monospace, monospace";
+
+function canvasCard(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return [c, c.getContext('2d')];
+}
+function roundRect2(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function fitText(g, text, max) {
+  let t = String(text);
+  if (g.measureText(t).width <= max) return t;
+  while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1);
+  return t + '…';
+}
+function drawText(g, text, x, y, max, alignRight) {
+  const s = fitText(g, text, max);
+  const ar = hasArabic(s);
+  g.direction = ar ? 'rtl' : 'ltr';
+  g.textAlign = ar || alignRight ? 'right' : 'left';
+  g.fillText(s, ar || alignRight ? x + max : x, y);
+  g.direction = 'ltr'; g.textAlign = 'left';
+}
+function rowTexture(r, color) {
+  const W = 760, headH = 66, rowH = 42;
+  const H = headH + r.cols.length * rowH + 14;
+  const [c, g] = canvasCard(W, H);
+  const col = css(color);
+  roundRect2(g, 3, 3, W - 6, H - 6, 22);
+  g.fillStyle = '#130e0b'; g.fill();
+  g.lineWidth = r.main ? 5 : 2.5; g.strokeStyle = r.main ? col : '#5a4636'; g.stroke();
+  g.save(); roundRect2(g, 3, 3, W - 6, headH, 22); g.clip();
+  g.fillStyle = r.main ? col + '33' : '#2a2019'; g.fillRect(0, 0, W, headH); g.restore();
+  let x = 26;
+  if (r.op) {
+    g.font = `700 22px ${FONT_CODE}`;
+    const op = r.op.split(' ')[0];
+    const ow = g.measureText(r.op).width + 22;
+    roundRect2(g, x, 16, ow, 34, 8);
+    g.fillStyle = op === 'INSERT' ? '#8ba689' : op === 'UPDATE' ? '#d9a45b' : '#b9c7d8'; g.fill();
+    g.fillStyle = '#15100c'; g.fillText(r.op, x + 11, 41);
+    x += ow + 14;
+  }
+  g.font = `700 32px ${FONT_CODE}`; g.fillStyle = '#f8f7f2'; g.fillText(r.table, x, 45);
+  g.font = `500 24px ${FONT_CODE}`; g.fillStyle = '#b3a690'; g.textAlign = 'right';
+  g.fillText('#' + (r.key.split('#')[1] || ''), W - 26, 44); g.textAlign = 'left';
+  r.cols.forEach(([name, v, fk], i) => {
+    const y = headH + i * rowH;
+    if ((r.changed || []).includes(name)) { g.fillStyle = 'rgba(217,164,91,.2)'; g.fillRect(8, y + 2, W - 16, rowH - 2); }
+    if (i) { g.fillStyle = 'rgba(201,178,143,.1)'; g.fillRect(20, y, W - 40, 1); }
+    g.font = `500 23px ${FONT_CODE}`; g.fillStyle = '#a89a83';
+    g.fillText(fitText(g, name, 250), 26, y + 29);
+    let val = v === null || v === undefined ? 'NULL' : String(v);
+    g.font = `${hasArabic(val) ? 500 : 500} 24px ${hasArabic(val) ? FONT_UI : FONT_CODE}`;
+    g.fillStyle = v === null ? '#7d7266' : typeof v === 'number' ? '#f0c98d' : typeof v === 'boolean' ? '#b9c7d8' : '#efe6d6';
+    const vx = 300;
+    let maxW = W - vx - 26;
+    if (fk) {
+      g.font = `700 19px ${FONT_CODE}`;
+      const chip = '→ ' + fk.replace('#', ' #');
+      const cw = g.measureText(chip).width + 18;
+      roundRect2(g, W - 26 - cw, y + 8, cw, 28, 7); g.fillStyle = col + '44'; g.fill();
+      g.fillStyle = '#f8f7f2'; g.fillText(chip, W - 26 - cw + 9, y + 28);
+      maxW -= cw + 12;
+      g.font = `500 24px ${FONT_CODE}`; g.fillStyle = '#f0c98d';
+    }
+    drawText(g, val, vx, y + 29, maxW, false);
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return { tex, aspect: H / W, rowY: (i) => (headH + i * rowH + rowH / 2) / H };
+}
+function screenTexture(where, fields, color) {
+  const W = 720, H = 1280;
+  const [c, g] = canvasCard(W, H);
+  g.fillStyle = '#f8f7f2'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#2b2017'; g.fillRect(0, 0, W, 210);
+  if (logoImg.complete && logoImg.naturalWidth) { const h = 110, w = h * logoImg.naturalWidth / logoImg.naturalHeight; g.drawImage(logoImg, (W - w) / 2, 26, w, h); }
+  g.font = `500 30px ${FONT_UI}`; g.fillStyle = '#e8dcc6'; g.textAlign = 'center';
+  g.fillText(where, W / 2, 182); g.textAlign = 'left';
+  // long values wrap onto a second line
+  const wrap = (text, max) => {
+    g.font = `700 40px ${FONT_UI}`;
+    if (g.measureText(text).width <= max) return [text];
+    const words = String(text).split(' ');
+    let one = '';
+    for (let i = 0; i < words.length; i++) {
+      const next = one ? one + ' ' + words[i] : words[i];
+      if (g.measureText(next).width > max && one) return [one, words.slice(i).join(' ')];
+      one = next;
+    }
+    return [one];
+  };
+  let y = 250;
+  fields.forEach(([label, value], i) => {
+    const lines = wrap(value, W - 144);
+    const hCard = 144 + (lines.length - 1) * 50;
+    roundRect2(g, 40, y, W - 80, hCard, 26);
+    g.fillStyle = i === 0 ? css(color) + '26' : '#efe6d6'; g.fill();
+    g.lineWidth = 3; g.strokeStyle = i === 0 ? css(color) : '#d8c9ae'; g.stroke();
+    g.font = `500 30px ${FONT_UI}`; g.fillStyle = '#7a6c58';
+    drawText(g, label, 72, y + 52, W - 144, lang === 'ar');
+    g.font = `700 40px ${FONT_UI}`; g.fillStyle = '#2b2017';
+    lines.forEach((ln, j) => drawText(g, ln, 72, y + 108 + j * 50, W - 144, lang === 'ar'));
+    y += hCard + 24;
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+function clearRiser(now) {
+  const g = riser.group;
+  if (!g) return;
+  riser.group = null; riser.at = null; riser.key = null;
+  document.body.classList.remove('rising');
+  const drop = () => { world.remove(g); g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); };
+  if (now) return drop();
+  gsap.to(g.position, { y: g.position.y - 2, duration: 0.5, ease: 'power2.in' });
+  gsap.to(g.scale, { x: 0.6, y: 0.6, z: 0.6, duration: 0.5, ease: 'power2.in', onComplete: drop });
+}
+
+const SLAB_W = 4.4;
+function buildDbRiser(R) {
+  const X = XRAY[R.id];
+  const rows = X.layers.db.rows;
+  const group = new THREE.Group();
+  const rtl = lang === 'ar' ? -1 : 1;
+  const mains = rows.filter((r) => r.main), linked = rows.filter((r) => !r.main);
+  const made = {};
+  const place = (list, z, cols = 2) => list.forEach((r, k) => {
+    const t = rowTexture(r, R.color);
+    const h = SLAB_W * t.aspect;
+    const n = Math.min(cols, list.length), c = k % n, row = Math.floor(k / n);
+    const slab = new THREE.Group();
+    const back = new THREE.Mesh(new RoundedBoxGeometry(SLAB_W + 0.12, 0.12, h + 0.12, 2, 0.05), new THREE.MeshStandardMaterial({ color: 0x2a2019, roughness: 0.6, metalness: 0.2 }));
+    back.position.y = -0.07;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(SLAB_W, h), new THREE.MeshBasicMaterial({ map: t.tex, transparent: true }));
+    face.rotation.x = -Math.PI / 2;
+    slab.add(back, face);
+    slab.position.set(rtl * (c - (n - 1) / 2) * (SLAB_W + 0.7), 0, z(h, row));
+    slab.rotation.x = 0.32;   // tilted toward the viewer
+    slab.userData = { h, t, r };
+    group.add(slab);
+    made[r.key] = slab;
+  });
+  const dMain = Math.max(...mains.map((r) => SLAB_W * rowTexture(r, R.color).aspect));
+  const mainRows = Math.ceil(mains.length / 2);
+  place(mains, (h, row) => row * (dMain + 0.9), 2);
+  if (linked.length) place(linked, (h, row) => -(dMain / 2 + h / 2 + 1.8) - row * 5.2, 4);
+  group.userData.mainBox = { w: Math.min(2, mains.length) * (SLAB_W + 0.7), d: mainRows * (dMain + 0.9), z0: -dMain / 2, dMain };
+  // tubes: from each foreign-key value to the row it points to
+  group.updateMatrixWorld(true);
+  const pointOn = (slab, u, v) => slab.localToWorld(new THREE.Vector3((u - 0.5) * SLAB_W, 0.02, (v - 0.5) * slab.userData.h)).sub(group.position);
+  const tubeMat = new THREE.MeshStandardMaterial({ color: R.color, roughness: 0.35, metalness: 0.3, emissive: R.color, emissiveIntensity: 0.35 });
+  const dotMat = new THREE.MeshStandardMaterial({ color: R.color, emissive: R.color, emissiveIntensity: 0.6 });
+  rows.forEach((r) => {
+    const from = made[r.key];
+    r.cols.forEach(([, , fk], i) => {
+      const to = fk && made[fk];
+      if (!to || to === from) return;
+      const a = pointOn(from, 0.5, from.userData.t.rowY(i));
+      const side = Math.sign(to.position.x - from.position.x) || (rtl > 0 ? -1 : 1);
+      a.x = from.position.x + side * SLAB_W / 2;
+      const b = pointOn(to, 0.5, 0.04);
+      const mid = a.clone().add(b).multiplyScalar(0.5); mid.y += 1.4;
+      const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.045, 8, false), tubeMat);
+      tube.userData.link = true;
+      const d1 = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), dotMat); d1.position.copy(a);
+      const d2 = d1.clone(); d2.position.copy(b);
+      group.add(tube, d1, d2);
+    });
+  });
+  // thin threads from the database top up to the slabs: they came from there
+  const threadMat = new THREE.LineBasicMaterial({ color: R.color, transparent: true, opacity: 0.45 });
+  Object.values(made).forEach((s) => {
+    if (!mains.some((m) => made[m.key] === s)) return;
+    const pts = [new THREE.Vector3(0, -2.2, 0), new THREE.Vector3(s.position.x, -0.1, s.position.z)];
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), threadMat));
+  });
+  const box = new THREE.Box3().setFromObject(group);
+  return { group, box };
+}
+
+function buildPhoneRiser(R, kind) {
+  const X = XRAY[R.id];
+  const d = X.layers[kind];
+  if (!d) return null;
+  const where = typeof d.where === 'string' ? d.where : T(d.where);
+  const fields = d.fields.map(([a, b]) => [typeof a === 'string' ? a : T(a), typeof b === 'string' ? b : T(b)]);
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new RoundedBoxGeometry(3.7, 6.5, 0.3, 4, 0.36), dark(0x1f1712));
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.35, 6.0), new THREE.MeshBasicMaterial({ map: screenTexture(where, fields, R.color), color: 0xcfc8bb }));
+  screen.position.z = 0.156;
+  group.add(body, screen);
+  group.rotation.x = -0.12;
+  return { group, box: new THREE.Box3().setFromObject(group) };
+}
+
+function showRiser(R, st) {
+  const key = R.id + ':' + st.at + ':' + st.lane + ':' + lang;
+  if (riser.key === key) return;
+  clearRiser(true);
+  const isDb = st.at === 'data';
+  const built = isDb ? buildDbRiser(R) : buildPhoneRiser(R, st.at === 'output' ? 'after' : 'screen');
+  if (!built) return;
+  const base = slotOf(st.at);
+  const g = built.group;
+  const lift = isDb ? 5.2 : 5.6;
+  g.position.set(base.x, isDb ? 2.6 : 2.4, base.z + (isDb ? 0.6 : 1.2));
+  world.add(g);
+  castShadows(g);
+  g.scale.setScalar(0.35);
+  gsap.to(g.position, { y: lift, duration: 1.1, ease: 'power3.out' });
+  gsap.to(g.scale, { x: 1, y: 1, z: 1, duration: 1.1, ease: 'back.out(1.3)' });
+  riser.group = g; riser.at = st.at; riser.key = key; riser.box = built.box; riser.isDb = isDb;
+  document.body.classList.add('rising');
+}
+// camera that reads the risen layer: from above for the data, face-on for the phone
+function riserShot(st, R) {
+  const isDb = st.at === 'data';
+  const base = slotOf(st.at);
+  const vf = THREE.MathUtils.degToRad(camera.fov);
+  const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+  const free = portrait() ? 0.94 : 0.46;
+  if (isDb) {
+    const mb = buildDbRiser(R).group.userData.mainBox;
+    const cz = mb.z0 + mb.d / 2 - 1.4;   // lean back a little so the linked row's names show
+    const target = new THREE.Vector3(base.x, 5.2, base.z + 0.6 + cz);
+    const dist = Math.max((mb.w / 2 + 0.6) / Math.tan((hf * free) / 2), (mb.d / 2 + 3.2) / Math.tan(vf / 2));
+    const dir = new THREE.Vector3(0, 1, 0.62).normalize();
+    return { pos: target.clone().add(dir.multiplyScalar(dist)), target };
+  }
+  const target = new THREE.Vector3(base.x, 5.6, base.z + 1.2);
+  const dist = Math.max(4.2 / Math.tan(vf / 2), 2.6 / Math.tan((hf * free) / 2));
+  const dir = new THREE.Vector3(0, 0.18, 1).normalize();
+  return { pos: target.clone().add(dir.multiplyScalar(dist)), target };
+}
+function wantsRiser(st) {
+  return st.at === 'data' || (st.at === 'app' && st.lane === 'go') || (st.at === 'output' && st.out);
+}
+// test hook (only with ?debug): lets automated checks pause at an exact moment
+if (/debug/.test(location.search)) window.__qurb = { req: () => req, cam: () => [camera.position.toArray().map((v) => +v.toFixed(2)), controls.target.toArray().map((v) => +v.toFixed(2))], shot: (i, k) => { const R = REQUESTS[i]; const s = riserShot(R.steps[k], R); return [s.pos.toArray().map((v) => +v.toFixed(2)), s.target.toArray().map((v) => +v.toFixed(2))]; }, kids: () => req.tl.getChildren(false, true, false).map((c) => [+c.startTime().toFixed(2), +c.duration().toFixed(2), c.targets ? (c.targets()[0] === camera.position ? 'CAM' : c.targets()[0] === controls.target ? 'TGT' : '') : '']).filter((x) => x[2]) };
