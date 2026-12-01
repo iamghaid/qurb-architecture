@@ -8,6 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import gsap from 'gsap';
 import { STATIONS, REQUESTS, UI, ORDER, LANE_GO, LANE_BACK, TABLE_GROUPS, KIND, SERVICES, INNER, UI4 } from './data.js';
+import { LAYERS, XRAY, XUI, layersFor } from './xray.js';
 import './style.css';
 
 // ───────────────────────────────────────────── state
@@ -824,6 +825,12 @@ function renderText() {
   $('#tab-in').textContent = T(UI4.inside);
   $('#tab-det').textContent = T(UI.details);
   $('#open-map span').textContent = T(UI.openTables);
+  $('#open-xray span').textContent = T(XUI.title);
+  $('#r-xray span').textContent = T(XUI.open);
+  $('#x-title').textContent = T(XUI.title);
+  $('#x-sub').textContent = T(XUI.sub);
+  $('#x-honest').textContent = T(XUI.honest);
+  if (!$('#xray').hidden) renderXray(xrayI, xrayActive);
   $('#c-back span').textContent = T(UI.back);
   $('#map-title').textContent = T(UI.dataMap);
   $('#map-sub').textContent = T(UI.dataMapSub);
@@ -874,6 +881,7 @@ function renderStation(anim = true) {
   $('#c-inner').innerHTML = innerListHtml(S.id);
   $('#c-details').innerHTML = S.details.map(([k, v]) => `<div><dt>${typeof k === 'string' ? k : T(k)}</dt><dd>${typeof v === 'string' ? v : T(v)}</dd></div>`).join('');
   $('#open-map').hidden = !S.tables;
+  $('#open-xray').hidden = !S.tables;
   for (const [t, pane] of [['over', 'pane-over'], ['in', 'pane-in'], ['det', 'pane-det']]) {
     $('#tab-' + t).classList.toggle('on', tab === t);
     $('#' + pane).hidden = tab !== t;
@@ -1125,6 +1133,16 @@ $('#c-back').addEventListener('click', () => goStation(current - 1));
 $('#c-next').addEventListener('click', () => (current === STATIONS.length - 1 ? playRequest(0) : goStation(current + 1)));
 for (const t of ['over', 'in', 'det']) $('#tab-' + t).addEventListener('click', () => { tab = t; renderStation(false); });
 $('#open-map').addEventListener('click', openMap);
+$('#open-xray').addEventListener('click', () => openXray(4, []));
+$('#r-xray').addEventListener('click', () => {
+  if (!req) return;
+  req.tl.pause();
+  $('#r-play').dataset.state = 'play';
+  openXray(req.i, layersFor(REQUESTS[req.i].steps[req.step]));
+});
+$('#x-close').addEventListener('click', closeXray);
+$('#xray').addEventListener('click', (e) => { if (e.target.id === 'xray') closeXray(); });
+window.addEventListener('resize', () => { if (!$('#xray').hidden) drawLinks(); });
 $('#map-close').addEventListener('click', closeMap);
 $('#map').addEventListener('click', (e) => { if (e.target.id === 'map') closeMap(); });
 $('#map-q').addEventListener('input', renderMap);
@@ -1149,7 +1167,7 @@ $('#lang').addEventListener('click', () => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') closeMap(); return; }
-  if (e.key === 'Escape') { if (!$('#map').hidden) return closeMap(); return goHome(); }
+  if (e.key === 'Escape') { if (!$('#xray').hidden) return closeXray(); if (!$('#map').hidden) return closeMap(); return goHome(); }
   const rtl = lang === 'ar';
   const fwd = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') || e.key === 'ArrowDown';
   const back = e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') || e.key === 'ArrowUp';
@@ -1237,3 +1255,98 @@ renderer.setAnimationLoop(() => {
   labels.render(scene, camera);
 });
 requestAnimationFrame(() => document.getElementById('loader')?.classList.add('gone'));
+
+
+// ───────────────────────────────────────────── data layers
+let xrayI = 0, xrayActive = [];
+const fmtVal = (v) => {
+  if (v === null || v === undefined) return '<span class="v-null">NULL</span>';
+  if (v === true || v === false) return `<span class="v-bool">${v}</span>`;
+  if (typeof v === 'number') return `<span class="v-num">${v}</span>`;
+  return `<span class="v-str">${String(v).replace(/</g, '&lt;')}</span>`;
+};
+function rowCard(r) {
+  const op = r.op ? `<em class="op ${r.op.split(' ')[0].toLowerCase()}">${r.op}</em>` : '';
+  const id = (r.key.split('#')[1]) || '';
+  const rows = r.cols.map(([c, v, fk]) => `<tr class="${(r.changed || []).includes(c) ? 'chg' : ''}"><td class="c">${c}</td><td class="v"${fk ? ` data-fk="${fk}"` : ''}>${fmtVal(v)}${fk ? `<i class="fkc">→ ${fk.replace('#', ' #')}</i>` : ''}</td></tr>`).join('');
+  return `<article class="xrow ${r.main ? 'main' : 'linked'}" data-key="${r.key}"><header>${op}<code>${r.table}</code><span>#${id}</span></header><table>${rows}</table></article>`;
+}
+function renderXray(i, active = []) {
+  xrayI = i; xrayActive = active;
+  const R = REQUESTS[i];
+  const X = XRAY[R.id];
+  $('#x-list').innerHTML = REQUESTS.map((r, k) => `<button data-i="${k}" class="${k === i ? 'on' : ''}" style="--c:${css(r.color)}">${T(r.name)}</button>`).join('');
+  $('#x-list').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => renderXray(+b.dataset.i, [])));
+  $('#x-stack').style.setProperty('--c', css(R.color));
+  $('#x-stack').innerHTML = LAYERS.map((Ly, k) => {
+    const d = X.layers[Ly.k];
+    if (!d) return '';
+    let body = '';
+    if (Ly.k === 'screen' || Ly.k === 'after') {
+      body = `<dl class="fields">${d.fields.map(([a, b]) => `<div><dt>${typeof a === 'string' ? a : T(a)}</dt><dd>${typeof b === 'string' ? b : T(b)}</dd></div>`).join('')}</dl>`;
+    } else if (Ly.k === 'db') {
+      const mains = d.rows.filter((r) => r.main), linked = d.rows.filter((r) => !r.main);
+      body = `<div class="db${linked.length ? '' : ' solo'}"><div class="db-col"><h6>${T(XUI.written)}</h6>${mains.map(rowCard).join('')}</div>${linked.length ? `<div class="db-col linked"><h6>${T(XUI.linked)}</h6>${linked.map(rowCard).join('')}</div>` : ''}<svg class="links"></svg></div>${d.note ? `<p class="db-note">${T(d.note)}</p>` : ''}`;
+    } else {
+      body = `<pre dir="ltr">${d.code.replace(/</g, '&lt;')}</pre>`;
+    }
+    const where = d.where ? `<small>${typeof d.where === 'string' ? d.where : T(d.where)}</small>` : '';
+    const arrow = Ly.arrow && k < LAYERS.length - 1 ? `<div class="x-arrow"><i></i><span>${T(Ly.arrow)}</span></div>` : '';
+    return `<section class="xl ${active.includes(k) ? 'now' : ''} k-${Ly.k}" data-k="${k}"><header><i>${k + 1}</i><b>${T(Ly.name)}</b>${where}</header>${body}</section>${arrow}`;
+  }).join('');
+  requestAnimationFrame(() => {
+    drawLinks();
+    const first = $('#x-stack .xl.now');
+    if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+}
+// curved lines from each foreign-key value to the row it points to.
+// Across the two columns: straight through the gap. Inside one column: a
+// bracket along that column's outer edge, so no line crosses a table.
+function drawLinks() {
+  const rtl = lang === 'ar';
+  document.querySelectorAll('#x-stack .db').forEach((db) => {
+    const svg = db.querySelector('svg.links');
+    const box = db.getBoundingClientRect();
+    svg.setAttribute('width', box.width); svg.setAttribute('height', box.height);
+    svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+    const seen = new Set();
+    let paths = '';
+    db.querySelectorAll('td[data-fk]').forEach((td, n) => {
+      const card = td.closest('.xrow');
+      const target = db.querySelector(`.xrow[data-key="${td.dataset.fk}"]`);
+      if (!target || target === card) return;
+      const pair = card.dataset.key + '>' + target.dataset.key;
+      if (seen.has(pair)) return;
+      seen.add(pair);
+      const a = td.getBoundingClientRect(), c = card.getBoundingClientRect();
+      const t = target.getBoundingClientRect(), h = target.querySelector('header').getBoundingClientRect();
+      const ay = a.top + a.height / 2 - box.top, by = h.top + h.height / 2 - box.top;
+      const isMain = card.classList.contains('main');
+      const sameCol = card.closest('.db-col') === target.closest('.db-col');
+      let d, ax, bx;
+      if (!sameCol) {
+        ax = (rtl ? c.left : c.right) - box.left;
+        bx = (rtl ? t.right : t.left) - box.left;
+        const mid = (ax + bx) / 2;
+        d = `M${ax},${ay} C${mid},${ay} ${mid},${by} ${bx},${by}`;
+      } else {
+        // the outer edge: main column sits at the start, linked at the end
+        const outerIsRight = isMain ? rtl : !rtl;
+        ax = (outerIsRight ? c.right : c.left) - box.left;
+        bx = (outerIsRight ? t.right : t.left) - box.left;
+        const off = (outerIsRight ? 1 : -1) * (18 + (n % 3) * 6);
+        const ox = (outerIsRight ? Math.max(ax, bx) : Math.min(ax, bx)) + off;
+        d = `M${ax},${ay} C${ox},${ay} ${ox},${by} ${bx},${by}`;
+      }
+      paths += `<path d="${d}"/><circle cx="${ax}" cy="${ay}" r="3.5"/><circle cx="${bx}" cy="${by}" r="3.5"/>`;
+    });
+    svg.innerHTML = paths;
+  });
+}
+function openXray(i, active) {
+  $('#xray').hidden = false;
+  renderXray(i, active);
+  requestAnimationFrame(() => $('#xray').classList.add('show'));
+}
+function closeXray() { $('#xray').classList.remove('show'); setTimeout(() => ($('#xray').hidden = true), 300); }
