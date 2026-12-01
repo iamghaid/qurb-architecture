@@ -10,7 +10,9 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "camera-controls": "^3.1.2",
     "gsap": "^3.15.1",
+    "n8ao": "^2.1.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
