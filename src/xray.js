@@ -1,7 +1,7 @@
 // «طبقات البيانات»: the same information, with its full values, layer by layer.
 // Structure (tables, columns, links, fields) comes from Qurb's code.
 // Values are consistent examples: student #18 (account #42), teacher #12,
-// session #91 in circle #7 at mosque #3.
+// session #91 in halaqa #7 at mosque #3.
 
 const L = (en, ar) => ({ en, ar });
 
@@ -53,7 +53,7 @@ export const XRAY = {
       server: { code: 'LoginIn(phone="0597740001", password="••••••••")   ✓ Pydantic\nrouters/auth.py → login()\n  user = SELECT … FROM users WHERE phone = …\n  verify_password("••••••••", user.password_hash)   ✓ bcrypt\n  create_access_token(sub=42, role="student")       → JWT, 7 days' },
       db: { rows: [main(R.user42, 'SELECT')], note: L('One read. Nothing is written when you sign in.', 'قراءة واحدة. لا يُكتب شيء عند الدخول.') },
       json: { code: '200 OK\n{\n  "access_token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiIsInJvbGUiOiJzdHVkZW50In0.Xk…",\n  "token_type": "bearer",\n  "user": { "id": 42, "full_name": "سارة أحمد", "role": "student", "email_verified": true }\n}\n\n// inside the token (signed, not secret):\n{ "sub": "42", "role": "student", "exp": 1765204930 }' },
-      after: { where: L('Device + student tabs', 'الجهاز + تبويبات الطالب'), fields: [['SharedPreferences', 'qurb_access_token = "eyJhbGciOi…"'], [L('Tabs', 'التبويبات'), L('My circle · Mosques · Mushaf · Account', 'حلقتي · المساجد · المصحف · حسابي')]] },
+      after: { where: L('Device + student tabs', 'الجهاز + تبويبات الطالب'), fields: [['SharedPreferences', 'qurb_access_token = "eyJhbGciOi…"'], [L('Tabs', 'التبويبات'), L('My halaqa · Mosques · Mushaf · Account', 'حلقتي · المساجد · المصحف · حسابي')]] },
     },
   },
 
@@ -78,7 +78,7 @@ export const XRAY = {
 
   join: {
     layers: {
-      screen: { where: 'HalaqatScreen', fields: [[L('My location', 'موقعي'), '21.540, 39.170'], [L('Radius', 'المسافة'), '3 km'], [L('Chosen circle', 'الحلقة المختارة'), 'حلقة النور · 1.2 km']] },
+      screen: { where: 'HalaqatScreen', fields: [[L('My location', 'موقعي'), '21.540, 39.170'], [L('Radius', 'المسافة'), '3 km'], [L('Chosen halaqa', 'الحلقة المختارة'), 'حلقة النور · 1.2 km']] },
       dart: { code: 'final list = await api.nearbyHalaqat(lat: 21.54, lng: 39.17, radiusKm: 3);\n// user taps «طلب الانضمام»\nawait api.requestEnrollment(studentId: 18, halaqaId: 7);' },
       http: { code: 'GET https://qurb-halaqat.vercel.app/api/halaqat/nearby?lat=21.54&lng=39.17&radius_km=3\nAuthorization: Bearer eyJhbGciOi…\n\nPOST https://qurb-halaqat.vercel.app/api/enrollments\nAuthorization: Bearer eyJhbGciOi…\nContent-Type: application/json\n\n{ "student_id": 18, "halaqa_id": 7 }' },
       server: { code: 'nearby_halaqat(lat=21.54, lng=39.17, radius_km=3)\n  ST_DWithin(location, POINT(39.17 21.54), 3000)\n  ORDER BY ST_Distance(…)\n\nEnrollmentIn(student_id=18, halaqa_id=7)   ✓ Pydantic\nensure_gender_fits(halaqa 7: female, student: female)   ✓\nseats: 14 / 20 taken                                    ✓\nno other active request                                 ✓' },
@@ -88,7 +88,7 @@ export const XRAY = {
           R.student18, R.halaqa7, R.mosque3,
           { table: 'users', key: 'users#9', cols: [['id', 9], ['full_name', 'هدى السالم'], ['role', 'mosque_supervisor']] },
         ],
-        note: L('The request is one row in enrollments. It points to the student, the circle (which points to its mosque) and, once approved, the supervisor who decided.', 'الطلب صف واحد في enrollments. يشير إلى الطالب، وإلى الحلقة (التي تشير إلى مسجدها)، وبعد الموافقة إلى المشرف الذي قرّر.'),
+        note: L('The request is one row in enrollments. It points to the student, the halaqa (which points to its mosque) and, once approved, the supervisor who decided.', 'الطلب صف واحد في enrollments. يشير إلى الطالب، وإلى الحلقة (التي تشير إلى مسجدها)، وبعد الموافقة إلى المشرف الذي قرّر.'),
       },
       json: { code: '200 OK   (nearby)\n[ { "id": 7, "name": "حلقة النور", "mosque": "جامع الرحمة", "distance_km": 1.2, "seats_left": 6 },\n  { "id": 11, "name": "حلقة الهدى", "mosque": "مسجد التقوى", "distance_km": 2.4, "seats_left": 3 } ]\n\n201 Created   (enrollment)\n{ "id": 53, "status": "pending", "halaqa": { "id": 7, "name": "حلقة النور" } }' },
       after: { where: 'StudentHomeScreen', fields: [[L('After approval', 'بعد الموافقة'), L('Pulse changes → home reloads in ≤ 3 s', 'النبض يتغيّر ← الرئيسية تتحدّث خلال 3 ث')], [L('Shows', 'يظهر'), 'حلقة النور · نورة الحربي · 16:30']] },
@@ -97,10 +97,10 @@ export const XRAY = {
 
   session: {
     layers: {
-      screen: { where: 'TeacherHomeScreen', fields: [[L('Circle', 'الحلقة'), 'حلقة النور'], [L('Type', 'النوع'), L('New memorization', 'حفظ جديد')], [L('Attendance', 'الحضور'), L('Sara: present · Lama: late · Huda: absent (sick)', 'سارة: حاضرة · لمى: متأخرة · هدى: غائبة (مرض)')]] },
+      screen: { where: 'TeacherHomeScreen', fields: [[L('Halaqa', 'الحلقة'), 'حلقة النور'], [L('Type', 'النوع'), L('New memorization', 'حفظ جديد')], [L('Attendance', 'الحضور'), L('Sara: present · Lama: late · Huda: absent (sick)', 'سارة: حاضرة · لمى: متأخرة · هدى: غائبة (مرض)')]] },
       dart: { code: 'final s = await api.createSession(halaqaId: 7, date: \'2026-12-01\', type: \'new_memorization\');\nawait api.startSession(s.id, \'new_memorization\');\nawait api.recordAttendance(91, [ … ]);' },
       http: { code: 'POST /api/sessions\n{ "halaqa_id": 7, "session_date": "2026-12-01", "session_type": "new_memorization" }\n\nPOST /api/sessions/91/start\n{ "session_type": "new_memorization" }\n\nPUT /api/sessions/91/attendance\n[ { "student_id": 18, "status": "present" },\n  { "student_id": 21, "status": "late" },\n  { "student_id": 24, "status": "absent", "absence_reason": "مرض" } ]\n\nAuthorization: Bearer eyJhbGciOi…   (on every call)' },
-      server: { code: 'require_roles(teacher, mosque_supervisor, …)   ✓\nensure_teaches(user 12, halaqa 7)               ✓\nensure_members([18, 21, 24], halaqa 7)          ✓ all in this circle\npulse.bump()  → push «بدأت الحصة» to the circle' },
+      server: { code: 'require_roles(teacher, mosque_supervisor, …)   ✓\nensure_teaches(user 12, halaqa 7)               ✓\nensure_members([18, 21, 24], halaqa 7)          ✓ all in this halaqa\npulse.bump()  → push «بدأت الحصة» to the halaqa' },
       db: {
         rows: [
           main(R.session91, 'INSERT', ['started_at']),
@@ -129,7 +129,7 @@ export const XRAY = {
           main({ table: 'error_logs', key: 'error_logs#812', cols: [['id', 812], ['session_id', 91, 'sessions#91'], ['student_id', 18, 'students#18'], ['category', 'tajweed'], ['surah', 'الملك'], ['ayah_range', '3'], ['word_key', '67:3:5'], ['notes', null], ['custom_label', null], ['corrected_at', null], ['corrected_by', null], ['created_at', NOW]] }, 'INSERT'),
           R.session91, R.student18, R.halaqa7, R.user42,
         ],
-        note: L('The mistake is one row. Through its two links you reach the session (and its circle) and the student (and her account).', 'الخطأ صف واحد. ومن رابطيه تصل للجلسة (وحلقتها) وللطالب (وحسابه).'),
+        note: L('The mistake is one row. Through its two links you reach the session (and its halaqa) and the student (and her account).', 'الخطأ صف واحد. ومن رابطيه تصل للجلسة (وحلقتها) وللطالب (وحسابه).'),
       },
       json: { code: '201 Created\n{ "id": 812, "category": "tajweed", "word_key": "67:3:5", "created_at": "2026-12-01T18:42:10+03:00" }\n\n// the student\'s app, after the pulse:\nGET /students/18/revision-plan/preview\n{ "week_start": "2026-11-29",\n  "items": [ { "surah": "الملك", "category": "tajweed", "ayah_range": "3-7",\n               "error_count": 3, "word_keys": ["67:3:5", "67:5:2"], "priority": 1 } ],\n  "sessions_considered": 3 }' },
       after: { where: L('Student\'s mushaf + plan', 'مصحف الطالب + الخطة'), fields: [[L('Mushaf', 'المصحف'), L('Word 67:3:5 underlined in amber', 'الكلمة 67:3:5 مسطّرة بالكهرماني')], [L('This week', 'هذا الأسبوع'), L('Review Al-Mulk 3–7 (tajweed), 3 mistakes', 'مراجعة الملك 3–7 (تجويد)، 3 أخطاء')]] },
@@ -138,10 +138,10 @@ export const XRAY = {
 
   absence: {
     layers: {
-      screen: { where: 'AbsenceSheet', fields: [[L('Circle', 'الحلقة'), 'حلقة النور'], [L('From', 'من'), '2026-12-06'], [L('To', 'إلى'), '2026-12-08'], [L('Reason', 'السبب'), 'سفر']] },
+      screen: { where: 'AbsenceSheet', fields: [[L('Halaqa', 'الحلقة'), 'حلقة النور'], [L('From', 'من'), '2026-12-06'], [L('To', 'إلى'), '2026-12-08'], [L('Reason', 'السبب'), 'سفر']] },
       dart: { code: 'await api.createAbsence(halaqaId: 7, start: \'2026-12-06\', end: \'2026-12-08\', reason: \'سفر\');\n// supervisor:\nawait api.decideAbsence(14, needsSubstitute: true);\nawait api.assignVolunteer(14, volunteerId: 33);\n// volunteer:\nawait api.respondAssignment(27, accept: true);' },
       http: { code: 'POST /api/absence-requests\n{ "halaqa_id": 7, "start_date": "2026-12-06", "end_date": "2026-12-08", "reason": "سفر" }\n\nPATCH /api/absence-requests/14/decision   { "needs_substitute": true }\nGET   /api/absence-requests/14/candidates\nPOST  /api/absence-requests/14/assign     { "volunteer_id": 33 }\nPOST  /api/assignments/27/respond          { "accept": true }' },
-      server: { code: 'ensure_teaches(user 12, halaqa 7)              ✓\nensure_supervises(user 9, halaqa 7)            ✓\ncandidates: certified · fits the circle · free those days\n  ORDER BY interested DESC, ST_Distance(volunteer.location, halaqa.location)\n  → #33 (1.9 km, interested), #40 (3.4 km), …\none assignment at a time                       ✓\npush_pending() → FCM / Web Push to #33' },
+      server: { code: 'ensure_teaches(user 12, halaqa 7)              ✓\nensure_supervises(user 9, halaqa 7)            ✓\ncandidates: certified · fits the halaqa · free those days\n  ORDER BY interested DESC, ST_Distance(volunteer.location, halaqa.location)\n  → #33 (1.9 km, interested), #40 (3.4 km), …\none assignment at a time                       ✓\npush_pending() → FCM / Web Push to #33' },
       db: {
         rows: [
           main({ table: 'absence_requests', key: 'absence_requests#14', cols: [['id', 14], ['teacher_id', 12, 'teachers#12'], ['halaqa_id', 7, 'halaqat#7'], ['start_date', '2026-12-06'], ['end_date', '2026-12-08'], ['reason', 'سفر'], ['status', 'pending → open → covered'], ['decided_by', 9, 'users#9']] }, 'INSERT · UPDATE', ['status', 'decided_by']),
@@ -149,10 +149,10 @@ export const XRAY = {
           R.teacher12, R.halaqa7, R.volunteer33,
           { table: 'users', key: 'users#9', cols: [['id', 9], ['full_name', 'هدى السالم'], ['role', 'mosque_supervisor']] },
         ],
-        note: L('The absence and the assignment are two rows linked to each other, to the circle, the teacher, the volunteer and the supervisor who decided.', 'الغياب والتكليف صفّان مرتبطان ببعض، وبالحلقة والمعلم والمتطوع والمشرف الذي قرّر.'),
+        note: L('The absence and the assignment are two rows linked to each other, to the halaqa, the teacher, the volunteer and the supervisor who decided.', 'الغياب والتكليف صفّان مرتبطان ببعض، وبالحلقة والمعلم والمتطوع والمشرف الذي قرّر.'),
       },
       json: { code: '201 Created  { "id": 14, "status": "pending" }\n200 OK       [ { "volunteer_id": 33, "name": "منى", "distance_km": 1.9, "interested": true }, … ]\n201 Created  { "id": 27, "status": "proposed" }\n200 OK       { "id": 27, "status": "accepted" }' },
-      after: { where: L('Volunteer #33', 'المتطوع #33'), fields: [[L('6–8 Dec', '6–8 ديسمبر'), L('Teacher rights in circle 7: sessions, attendance, mistakes', 'صلاحيات المعلم في الحلقة 7: الجلسات والحضور والأخطاء')], [L('After 8 Dec 23:59', 'بعد 8 ديسمبر 23:59'), L('Access ends by itself', 'ينتهي الوصول تلقائيًا')]] },
+      after: { where: L('Volunteer #33', 'المتطوع #33'), fields: [[L('6–8 Dec', '6–8 ديسمبر'), L('Teacher rights in halaqa 7: sessions, attendance, mistakes', 'صلاحيات المعلم في الحلقة 7: الجلسات والحضور والأخطاء')], [L('After 8 Dec 23:59', 'بعد 8 ديسمبر 23:59'), L('Access ends by itself', 'ينتهي الوصول تلقائيًا')]] },
     },
   },
 
@@ -161,7 +161,7 @@ export const XRAY = {
       screen: { where: 'ChatScreen', fields: [[L('To', 'إلى'), 'نورة الحربي (المعلمة)'], [L('Message', 'الرسالة'), 'السلام عليكم، هل الحلقة غدًا؟']] },
       dart: { code: 'await api.sendMessage(toUserId: 12, content: \'السلام عليكم، هل الحلقة غدًا؟\');' },
       http: { code: 'POST https://qurb-halaqat.vercel.app/api/chat/with/12/messages\nAuthorization: Bearer eyJhbGciOi…   ← student account #42\nContent-Type: application/json\n\n{ "content": "السلام عليكم، هل الحلقة غدًا؟" }' },
-      server: { code: 'ChatMessageIn(content="…")             ✓ 1–2000 chars\nchat_rules.can_send(user 42, user 12)   ✓ same circle now\nconversation between 12 and 42 → #6 (exists)\nfirst unread from 42 → also a notification\npulse.bump() · push_pending()' },
+      server: { code: 'ChatMessageIn(content="…")             ✓ 1–2000 chars\nchat_rules.can_send(user 42, user 12)   ✓ same halaqa now\nconversation between 12 and 42 → #6 (exists)\nfirst unread from 42 → also a notification\npulse.bump() · push_pending()' },
       db: {
         rows: [
           main({ table: 'chat_messages', key: 'chat_messages#3301', cols: [['id', 3301], ['conversation_id', 6, 'conversations#6'], ['sender_id', 42, 'users#42'], ['content', 'السلام عليكم، هل الحلقة غدًا؟'], ['created_at', NOW], ['read_at', null]] }, 'INSERT'),
