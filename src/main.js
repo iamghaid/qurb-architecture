@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { STATIONS, REQUESTS, UI, ORDER, LANE_GO, LANE_BACK, TABLE_GROUPS, KIND, SERVICES, INNER, UI4 } from './data.js';
 import { LAYERS, XRAY, XUI, layersFor } from './xray.js';
@@ -27,10 +28,12 @@ const css = (hex) => '#' + new THREE.Color(hex).getHexString();
 // ───────────────────────────────────────────── renderer
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 0.9;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.appendChild(renderer.domElement);
 
@@ -55,15 +58,29 @@ controls.minPolarAngle = 0.35;
 controls.maxPolarAngle = 1.45;
 controls.rotateSpeed = 0.5;
 
-const composer = new EffectComposer(renderer);
+// MSAA in the post-processing target keeps edges smooth
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { samples: 4, type: THREE.HalfFloatType }));
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.5, 0.72);
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.35, 0.92);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
-scene.add(new THREE.HemisphereLight(0xfff4e2, 0x2a1d14, 1.3));
-const key = new THREE.DirectionalLight(0xfff0dc, 1.8);
-key.position.set(10, 24, 20);
+// real reflections from a soft indoor environment
+{
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.32;
+}
+scene.add(new THREE.HemisphereLight(0xfff4e2, 0x2a1d14, 0.7));
+const key = new THREE.DirectionalLight(0xfff0dc, 2.4);
+key.position.set(14, 30, 22);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -45; key.shadow.camera.right = 45;
+key.shadow.camera.top = 30; key.shadow.camera.bottom = -30;
+key.shadow.camera.near = 1; key.shadow.camera.far = 90;
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+key.shadow.radius = 4;
 scene.add(key);
 const rim = new THREE.DirectionalLight(0xd9a45b, 0.8);
 rim.position.set(-18, 8, -20);
@@ -164,11 +181,15 @@ const world = new THREE.Group();
 scene.add(world);
 
 {
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(90, 96),
-    new THREE.MeshBasicMaterial({ map: starPattern(0x6b4f3a, 22), transparent: true, opacity: 0.16, depthWrite: false }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(110, 96), new THREE.MeshStandardMaterial({ color: 0x1b1410, roughness: 0.92, metalness: 0 }));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -1.2;
+  floor.position.y = -0.56;
+  floor.receiveShadow = true;
   world.add(floor);
+  const etch = new THREE.Mesh(new THREE.CircleGeometry(110, 96), new THREE.MeshBasicMaterial({ map: starPattern(0x6b4f3a, 26), transparent: true, opacity: 0.07, depthWrite: false }));
+  etch.rotation.x = -Math.PI / 2;
+  etch.position.y = -0.55;
+  world.add(etch);
 }
 
 const dust = (() => {
@@ -186,7 +207,9 @@ const dust = (() => {
 })();
 
 // ───────────────────────────────────────────── station objects
-const dark = (c = 0x2b2017) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.4, metalness: 0.2, clearcoat: 0.6 });
+const dark = (c = 0x2b2017) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.5, metalness: 0.25, clearcoat: 0.35, clearcoatRoughness: 0.4 });
+const brass = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 0.85, roughness: 0.32 });
+const stone = (c = 0x2a211a) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, metalness: 0.04 });
 const cream = (c = 0xece1cd) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.42, metalness: 0.03 });
 const neon = (c, k = 2.6) => new THREE.MeshBasicMaterial({ color: glow(c, k), toneMapped: false });
 
@@ -206,7 +229,7 @@ const BUILD = {
       body.position.y = 0.66;
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.29, 24, 16), m);
       head.position.y = 1.5;
-      const halo = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 40), neon(c, 2));
+      const halo = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 40), new THREE.MeshBasicMaterial({ color: c }));
       halo.rotation.x = -Math.PI / 2; halo.position.y = 0.02;
       f.add(body, head, halo);
       g.add(f);
@@ -246,10 +269,10 @@ const BUILD = {
     const core = new THREE.Mesh(new THREE.SphereGeometry(1.45, 48, 32),
       new THREE.MeshPhysicalMaterial({ color: 0x2b2017, roughness: 0.3, metalness: 0.3, transparent: true, opacity: 0.88, clearcoat: 1 }));
     const wire = new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1.52, 2)),
-      new THREE.LineBasicMaterial({ color: glow(0xd9a45b, 1.6), transparent: true, opacity: 0.75, toneMapped: false }));
+      new THREE.LineBasicMaterial({ color: 0xd9b27a, transparent: true, opacity: 0.55 }));
     ball.add(core, wire);
     ball.position.y = 2.3;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.035, 8, 96), neon(0xd9a45b, 2.4));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.05, 12, 96), brass);
     ring.position.y = 2.3; ring.rotation.x = Math.PI / 2;
     // padlock fixed on the front of the globe: HTTPS
     const lock = new THREE.Group();
@@ -303,11 +326,11 @@ const BUILD = {
   database() {
     const g = new THREE.Group();
     const disk = new THREE.CylinderGeometry(1.25, 1.25, 0.5, 48);
-    const band = new THREE.TorusGeometry(1.25, 0.035, 8, 64);
+    const band = new THREE.TorusGeometry(1.26, 0.04, 10, 64);
     for (let i = 0; i < 3; i++) {
-      const c = new THREE.Mesh(disk, cream(0xe2d3b8));
+      const c = new THREE.Mesh(disk, cream(0xcdbb9c));
       c.position.y = 0.3 + i * 0.62;
-      const b = new THREE.Mesh(band, neon(0xd9a45b, 2.2));
+      const b = new THREE.Mesh(band, brass);
       b.rotation.x = Math.PI / 2;
       b.position.y = 0.58 + i * 0.62;
       g.add(c, b);
@@ -379,15 +402,16 @@ const stations = STATIONS.map((S, i) => {
   const group = new THREE.Group();
   world.add(group);
 
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.35, 0.55, 72), dark(0x241b14));
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.35, 0.55, 72), stone(0x2a211a));
   ped.position.y = -0.28;
   const top = new THREE.Mesh(new THREE.CircleGeometry(2.95, 72),
-    new THREE.MeshBasicMaterial({ map: starPattern(S.color, 2.2), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }));
+    new THREE.MeshBasicMaterial({ map: starPattern(S.color, 2.2), transparent: true, opacity: 0.13, depthWrite: false }));
   top.rotation.x = -Math.PI / 2; top.position.y = 0.005;
   const rimPts = [];
   for (let k = 0; k <= 96; k++) { const a = k / 96 * Math.PI * 2; rimPts.push(new THREE.Vector3(Math.cos(a) * 3.12, 0.01, Math.sin(a) * 3.12)); }
-  const rimLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(rimPts), new THREE.LineBasicMaterial({ color: glow(S.color, 2), toneMapped: false }));
-  const focusRing = new THREE.Mesh(new THREE.RingGeometry(3.35, 3.5, 96), new THREE.MeshBasicMaterial({ color: glow(S.color, 2.6), transparent: true, opacity: 0, toneMapped: false, side: THREE.DoubleSide, depthWrite: false }));
+  const rimLine = new THREE.Mesh(new THREE.TorusGeometry(3.12, 0.05, 10, 120), brass);
+  rimLine.rotation.x = Math.PI / 2; rimLine.position.y = 0.01;
+  const focusRing = new THREE.Mesh(new THREE.RingGeometry(3.4, 3.5, 96), new THREE.MeshBasicMaterial({ color: S.color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
   focusRing.rotation.x = -Math.PI / 2; focusRing.position.y = 0.02;
   const light = new THREE.PointLight(S.color, 0, 12, 1.6);
   light.position.set(0, 4.5, 2);
@@ -455,11 +479,12 @@ for (const lane of ['go', 'back']) {
 const services = SERVICES.map((D) => {
   const group = new THREE.Group();
   world.add(group);
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.3, 40), dark(0x241b14));
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.3, 40), stone(0x2a211a));
   ped.position.y = -0.15;
   const rimPts = [];
   for (let k = 0; k <= 48; k++) { const a = k / 48 * Math.PI * 2; rimPts.push(new THREE.Vector3(Math.cos(a) * 0.97, 0.01, Math.sin(a) * 0.97)); }
-  group.add(ped, new THREE.Line(new THREE.BufferGeometry().setFromPoints(rimPts), new THREE.LineBasicMaterial({ color: glow(D.color, 1.6), toneMapped: false })));
+  const svcRim = new THREE.Mesh(new THREE.TorusGeometry(0.97, 0.03, 8, 48), brass); svcRim.rotation.x = Math.PI / 2;
+  group.add(ped, svcRim);
   const icon = ICON[D.icon]();
   icon.position.y = 0.02;
   group.add(icon);
@@ -469,7 +494,7 @@ const services = SERVICES.map((D) => {
   const lab = new CSS2DObject(el);
   lab.position.set(0, -0.2, 1.25);
   group.add(lab);
-  const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: glow(D.color, 1.3), dashSize: 0.28, gapSize: 0.18, transparent: true, opacity: 0.75, toneMapped: false }));
+  const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: D.color, dashSize: 0.28, gapSize: 0.18, transparent: true, opacity: 0.8 }));
   world.add(line);
   return { def: D, group, icon, el, line, ends: null };
 });
@@ -541,10 +566,10 @@ function buildInner(id) {
     pos.render = new THREE.Vector3(rtl * w, 0, 0);
   }
   D.items.forEach((it, k) => {
-    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xe2d3b8).lerp(new THREE.Color(S.color), 0.25), roughness: 0.45, emissive: S.color, emissiveIntensity: 0.05 });
+    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xcdbb9c).lerp(new THREE.Color(S.color), 0.3), roughness: 0.6, emissive: S.color, emissiveIntensity: 0.02 });
     const tile = new THREE.Mesh(tileGeo, mat);
     tile.position.copy(pos[it.id]).setY(0.21);
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.1), new THREE.MeshBasicMaterial({ color: glow(S.color, 2.4), toneMapped: false }));
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.1), new THREE.MeshBasicMaterial({ color: S.color }));
     strip.rotation.x = -Math.PI / 2;
     strip.position.copy(pos[it.id]).add(new THREE.Vector3(0, 0.43, 0.42));
     group.add(tile, strip);
@@ -563,7 +588,7 @@ function buildInner(id) {
   paths.forEach((pts, r) => {
     const c = new THREE.CurvePath();
     for (let i = 0; i < pts.length - 1; i++) c.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(c, 60, 0.06, 6, false), new THREE.MeshBasicMaterial({ color: glow(r ? 0x8ba689 : S.color, 1.5), toneMapped: false, transparent: true, opacity: 0.8 })));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(c, 60, 0.05, 8, false), new THREE.MeshStandardMaterial({ color: r ? 0x8ba689 : S.color, roughness: 0.45, metalness: 0.3 })));
   });
   const box = new THREE.Box3();
   Object.values(pos).forEach((v) => box.expandByPoint(v));
@@ -582,15 +607,25 @@ function buildInner(id) {
   const sp = slotOf(id), ip = innerSlot(id);
   const from = portrait() ? new THREE.Vector3(sp.x - ip.x, 0.04, sp.z - ip.z + 3.2) : new THREE.Vector3(sp.x - ip.x, 0.04, sp.z - ip.z + 3.2);
   const conn = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, new THREE.Vector3(0, 0.04, ctr.z - size.z / 2 - 1.15)]),
-    new THREE.LineDashedMaterial({ color: glow(S.color, 1.4), dashSize: 0.2, gapSize: 0.14, toneMapped: false }));
+    new THREE.LineDashedMaterial({ color: S.color, dashSize: 0.2, gapSize: 0.14 }));
   conn.computeLineDistances();
   group.add(conn);
   group.position.copy(ip);
   inner[id] = { group, tiles, pos, def: D, titleEl, color: S.color, width: size.x + 3.1, depth: size.z + 2.3 };
 }
+function castShadows(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    const m = o.material;
+    if (!m || m.isMeshBasicMaterial || m.transparent) { o.receiveShadow = !!(m && m.isMeshStandardMaterial); return; }
+    o.castShadow = true;
+    o.receiveShadow = true;
+  });
+}
 function buildAllInner() {
   Object.values(inner).forEach((x) => { world.remove(x.group); x.group.traverse((o) => { if (o.element) o.element.remove(); }); });
   Object.keys(INNER).forEach(buildInner);
+  Object.values(inner).forEach((x) => castShadows(x.group));
   renderInnerLabels();
 }
 function renderInnerLabels() {
@@ -619,7 +654,7 @@ function showInner(id) {
 }
 function litTile(t, on) {
   t.el.classList.toggle('on', on);
-  gsap.to(t.mat, { emissiveIntensity: on ? 0.55 : 0.05, duration: 0.35 });
+  gsap.to(t.mat, { emissiveIntensity: on ? 0.32 : 0.02, duration: 0.35 });
   if (on) gsap.fromTo(t.tile.position, { y: 0.45 }, { y: 0.21, duration: 0.5, ease: 'bounce.out' });
 }
 
@@ -646,10 +681,12 @@ function buildLanes() {
   flows = [];
   for (const lane of ['go', 'back']) {
     const curve = laneCurve(lane, 0.12);
-    laneGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 400, 0.075, 8, false),
-      new THREE.MeshBasicMaterial({ color: glow(LANE_COLOR[lane], 1.25), transparent: true, opacity: 0.7, toneMapped: false })));
-    const n = lane === 'go' ? 44 : 50;
-    const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: glow(LANE_COLOR[lane], 2.8), toneMapped: false }), n);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 400, 0.05, 10, false),
+      new THREE.MeshStandardMaterial({ color: LANE_COLOR[lane], roughness: 0.4, metalness: 0.35 }));
+    tube.castShadow = true;
+    laneGroup.add(tube);
+    const n = lane === 'go' ? 26 : 30;
+    const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshStandardMaterial({ color: new THREE.Color(LANE_COLOR[lane]).lerp(new THREE.Color(0xffffff), 0.45), roughness: 0.3, metalness: 0.2, emissive: LANE_COLOR[lane], emissiveIntensity: 0.25 }), n);
     laneGroup.add(dots);
     flows.push({ curve, dots, n });
   }
@@ -684,7 +721,7 @@ function makePacket(size, trailN) {
   p.show(false);
   return p;
 }
-const packet = makePacket(0.34, 16);
+const packet = makePacket(0.28, 14);
 const mini = makePacket(0.2, 10);
 
 const PY = 0.5;
@@ -743,7 +780,7 @@ function shiftFor(m) {
   if (portrait()) return m === 'hero' ? { x: 0, y: -0.12 } : { x: 0, y: 0.22 };
   if (m === 'hero') return { x: 0, y: -0.1 };
   const side = lang === 'ar' ? -1 : 1;
-  return { x: side * 0.17, y: 0.03 };
+  return m === 'request' ? { x: side * 0.22, y: 0.03 } : { x: side * 0.17, y: 0.03 };
 }
 function setView(m) { const s = shiftFor(m); gsap.to(view, { x: s.x, y: s.y, duration: 1.3, ease: 'power3.inOut', overwrite: true }); }
 
@@ -773,7 +810,7 @@ function frameStation(id) {
   const vf = THREE.MathUtils.degToRad(camera.fov);
   const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
   const w = portrait() ? 10 : inner[id] ? inner[id].width : 12;
-  const free = portrait() ? 0.94 : 0.54;   // share of the width not covered by the card
+  const free = portrait() ? 0.94 : mode === 'request' ? 0.46 : 0.54;   // share of the width not covered by the card
   const need = (w / 2 + 0.6) / Math.tan((hf * free) / 2);
   const dist = Math.max(portrait() ? 33 : 18.5, need);
   const dir = portrait() ? new THREE.Vector3(0, 0.82, 0.58).normalize() : new THREE.Vector3(0, 0.62, 1).normalize();
@@ -791,7 +828,7 @@ function highlight(id) {
     s.el.classList.toggle('on', on);
     s.el.classList.toggle('dim', id != null && !on);
     gsap.to(s.focusRing.material, { opacity: on ? 0.6 : 0, duration: 0.6 });
-    gsap.to(s.light, { intensity: on ? 10 : 0, duration: 0.8 });
+    gsap.to(s.light, { intensity: on ? 5 : 0, duration: 0.8 });
   });
   services.forEach((s) => s.el.classList.toggle('dim', id != null && s.def.parent !== id));
   document.querySelectorAll('.lane-tag').forEach((e) => e.classList.toggle('dim', id != null));
@@ -799,7 +836,7 @@ function highlight(id) {
 function pop(id, color) {
   const s = byId[id];
   gsap.fromTo(s.obj.scale, { x: 1.08, y: 1.08, z: 1.08 }, { x: 1, y: 1, z: 1, duration: 0.6, ease: 'back.out(3)' });
-  if (color) s.focusRing.material.color.copy(glow(color, 3));
+  if (color) s.focusRing.material.color.set(color);
 }
 function lightService(svc, on) {
   svc.el.classList.toggle('hot', on);
@@ -826,7 +863,7 @@ function renderText() {
   $('#tab-det').textContent = T(UI.details);
   $('#open-map span').textContent = T(UI.openTables);
   $('#open-xray span').textContent = T(XUI.title);
-  $('#r-xray span').textContent = T(XUI.open);
+  $('#r-xray').title = T(XUI.open);
   $('#x-title').textContent = T(XUI.title);
   $('#x-sub').textContent = T(XUI.sub);
   $('#x-honest').textContent = T(XUI.honest);
@@ -1075,6 +1112,21 @@ function syncReq() {
   for (let k = 0; k < req.times.length - 1; k++) if (t >= req.times[k] - 0.001) s = k;
   if (s !== req.step) renderReq(s, true);
 }
+let dockedI = -1;
+function syncDock(i, step) {
+  const box = $('#r-layers');
+  if (dockedI !== i || box.dataset.lang !== lang) {
+    box.innerHTML = stackHtml(i, []);
+    box.style.setProperty('--c', css(REQUESTS[i].color));
+    box.dataset.lang = lang;
+    dockedI = i;
+    requestAnimationFrame(() => drawLinks(box));
+  }
+  const on = layersFor(step);
+  box.querySelectorAll('.xl').forEach((el) => el.classList.toggle('now', on.includes(+el.dataset.k)));
+  const first = box.querySelector('.xl.now');
+  if (first) requestAnimationFrame(() => box.scrollTo({ top: first.offsetTop - 8, behavior: 'smooth' }));
+}
 function renderReq(s, anim) {
   req.step = s;
   const R = REQUESTS[req.i];
@@ -1102,6 +1154,9 @@ function renderReq(s, anim) {
   $('#r-bar').innerHTML = R.steps.map((x, k) => `<i class="${x.lane} ${k < s ? 'done' : k === s ? 'now' : ''}" data-k="${k}"></i>`).join('');
   $('#r-bar').querySelectorAll('i').forEach((el) => el.addEventListener('click', () => { req.tl.pause(); $('#r-play').dataset.state = 'play'; req.tl.seek('k' + el.dataset.k, false); renderReq(+el.dataset.k, true); }));
   if (anim) { const t = $('#r-body'); t.classList.remove('in'); void t.offsetWidth; t.classList.add('in'); }
+  $('#r-layers-title').textContent = T(XUI.title);
+  $('#r-layers-note').textContent = T(XUI.honest);
+  syncDock(req.i, st);
   markSteps();
 }
 function burst(pos, color) {
@@ -1142,7 +1197,7 @@ $('#r-xray').addEventListener('click', () => {
 });
 $('#x-close').addEventListener('click', closeXray);
 $('#xray').addEventListener('click', (e) => { if (e.target.id === 'xray') closeXray(); });
-window.addEventListener('resize', () => { if (!$('#xray').hidden) drawLinks(); });
+window.addEventListener('resize', () => { if (!$('#xray').hidden) drawLinks($('#x-stack')); if (mode === 'request') drawLinks($('#r-layers')); });
 $('#map-close').addEventListener('click', closeMap);
 $('#map').addEventListener('click', (e) => { if (e.target.id === 'map') closeMap(); });
 $('#map-q').addEventListener('input', renderMap);
@@ -1209,6 +1264,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
+  composer.setPixelRatio(renderer.getPixelRatio());
   labels.setSize(w, h);
   lastView = '';
   if (portrait() !== wasPortrait) { wasPortrait = portrait(); layout(false); }
@@ -1219,6 +1275,8 @@ window.addEventListener('resize', () => {
 
 // ───────────────────────────────────────────── start
 layout(false);
+stations.forEach((s) => castShadows(s.group));
+services.forEach((s) => castShadows(s.group));
 renderText();
 setMode('hero');
 {
@@ -1233,16 +1291,37 @@ setMode('hero');
   setTimeout(() => document.body.classList.add('ready'), 100);
 }
 
+// Keep animation time honest on slow machines, and step quality down if needed.
+gsap.ticker.lagSmoothing(0);
+const forceHigh = /quality=high/.test(location.search);
+const frameTimes = [];
+let lite = false;
+function goLite() {
+  lite = true;
+  renderer.setPixelRatio(1);
+  composer.setPixelRatio(1);
+  renderer.shadowMap.enabled = false;
+  key.castShadow = false;
+  scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  lastView = '';
+}
 const timer = new THREE.Timer();
 timer.connect(document);
 const tmpM = new THREE.Matrix4();
 renderer.setAnimationLoop(() => {
   timer.update();
   const t = timer.getElapsed();
+  if (!lite && !forceHigh && frameTimes.length < 120) {
+    frameTimes.push(timer.getDelta());
+    if (frameTimes.length === 120) {
+      const sorted = frameTimes.slice(20).sort((a, b) => a - b);
+      if (sorted[Math.floor(sorted.length / 2)] > 0.045) goLite();
+    }
+  }
   stations.forEach((s) => s.obj.userData.tick?.(t));
   for (const f of flows) {
     for (let k = 0; k < f.n; k++) {
-      const u = ((k / f.n) + t * 0.022) % 1;
+      const u = ((k / f.n) + t * 0.012) % 1;
       tmpM.makeTranslation(f.curve.getPointAt(u));
       f.dots.setMatrixAt(k, tmpM);
     }
@@ -1271,6 +1350,15 @@ function rowCard(r) {
   const rows = r.cols.map(([c, v, fk]) => `<tr class="${(r.changed || []).includes(c) ? 'chg' : ''}"><td class="c">${c}</td><td class="v"${fk ? ` data-fk="${fk}"` : ''}>${fmtVal(v)}${fk ? `<i class="fkc">→ ${fk.replace('#', ' #')}</i>` : ''}</td></tr>`).join('');
   return `<article class="xrow ${r.main ? 'main' : 'linked'}" data-key="${r.key}"><header>${op}<code>${r.table}</code><span>#${id}</span></header><table>${rows}</table></article>`;
 }
+function stackHtml(i, active = []) {
+  const R = REQUESTS[i];
+  const X = XRAY[R.id];
+  return LAYERS.map((Ly, k) => {
+    const d = X.layers[Ly.k];
+    if (!d) return '';
+    return layerHtml(Ly, k, d, active);
+  }).join('');
+}
 function renderXray(i, active = []) {
   xrayI = i; xrayActive = active;
   const R = REQUESTS[i];
@@ -1278,9 +1366,14 @@ function renderXray(i, active = []) {
   $('#x-list').innerHTML = REQUESTS.map((r, k) => `<button data-i="${k}" class="${k === i ? 'on' : ''}" style="--c:${css(r.color)}">${T(r.name)}</button>`).join('');
   $('#x-list').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => renderXray(+b.dataset.i, [])));
   $('#x-stack').style.setProperty('--c', css(R.color));
-  $('#x-stack').innerHTML = LAYERS.map((Ly, k) => {
-    const d = X.layers[Ly.k];
-    if (!d) return '';
+  $('#x-stack').innerHTML = stackHtml(i, active);
+  requestAnimationFrame(() => {
+    drawLinks($('#x-stack'));
+    const first = $('#x-stack .xl.now');
+    if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+}
+function layerHtml(Ly, k, d, active) {
     let body = '';
     if (Ly.k === 'screen' || Ly.k === 'after') {
       body = `<dl class="fields">${d.fields.map(([a, b]) => `<div><dt>${typeof a === 'string' ? a : T(a)}</dt><dd>${typeof b === 'string' ? b : T(b)}</dd></div>`).join('')}</dl>`;
@@ -1293,19 +1386,15 @@ function renderXray(i, active = []) {
     const where = d.where ? `<small>${typeof d.where === 'string' ? d.where : T(d.where)}</small>` : '';
     const arrow = Ly.arrow && k < LAYERS.length - 1 ? `<div class="x-arrow"><i></i><span>${T(Ly.arrow)}</span></div>` : '';
     return `<section class="xl ${active.includes(k) ? 'now' : ''} k-${Ly.k}" data-k="${k}"><header><i>${k + 1}</i><b>${T(Ly.name)}</b>${where}</header>${body}</section>${arrow}`;
-  }).join('');
-  requestAnimationFrame(() => {
-    drawLinks();
-    const first = $('#x-stack .xl.now');
-    if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  });
 }
 // curved lines from each foreign-key value to the row it points to.
 // Across the two columns: straight through the gap. Inside one column: a
 // bracket along that column's outer edge, so no line crosses a table.
-function drawLinks() {
+function drawLinks(scope = document.querySelector('#x-stack')) {
   const rtl = lang === 'ar';
-  document.querySelectorAll('#x-stack .db').forEach((db) => {
+  if (!scope) return;
+  scope.querySelectorAll('.db').forEach((db) => {
+    const stacked = !!db.closest('.docked') || getComputedStyle(db).gridTemplateColumns.split(' ').length < 2;
     const svg = db.querySelector('svg.links');
     const box = db.getBoundingClientRect();
     svg.setAttribute('width', box.width); svg.setAttribute('height', box.height);
@@ -1323,7 +1412,7 @@ function drawLinks() {
       const t = target.getBoundingClientRect(), h = target.querySelector('header').getBoundingClientRect();
       const ay = a.top + a.height / 2 - box.top, by = h.top + h.height / 2 - box.top;
       const isMain = card.classList.contains('main');
-      const sameCol = card.closest('.db-col') === target.closest('.db-col');
+      const sameCol = !(c.right < t.left - 1 || t.right < c.left - 1);
       let d, ax, bx;
       if (!sameCol) {
         ax = (rtl ? c.left : c.right) - box.left;
@@ -1332,7 +1421,7 @@ function drawLinks() {
         d = `M${ax},${ay} C${mid},${ay} ${mid},${by} ${bx},${by}`;
       } else {
         // the outer edge: main column sits at the start, linked at the end
-        const outerIsRight = isMain ? rtl : !rtl;
+        const outerIsRight = stacked ? rtl : (isMain ? rtl : !rtl);
         ax = (outerIsRight ? c.right : c.left) - box.left;
         bx = (outerIsRight ? t.right : t.left) - box.left;
         const off = (outerIsRight ? 1 : -1) * (18 + (n % 3) * 6);

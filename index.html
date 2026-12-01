@@ -66,16 +66,18 @@
       <p id="r-text"></p>
       <div id="r-chain" class="chain" hidden></div>
       <div id="r-pay" class="payload"><small id="r-kind"></small><pre id="r-code" dir="ltr"></pre></div>
-      <button id="r-xray" class="map-btn xray-btn"><svg viewBox="0 0 24 24"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg><span></span></button>
     </div>
     <div class="rfoot">
       <div id="r-bar" class="bar"></div>
+      <button id="r-xray" class="expand" aria-label="full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button id="r-play" class="play" data-state="pause" aria-label="play">
         <svg class="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
         <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
         <svg class="i-replay" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg>
       </button>
     </div>
+    <div class="dock-head"><b id="r-layers-title"></b><small id="r-layers-note"></small></div>
+    <div id="r-layers" class="x-stack docked"></div>
   </article>
 
   <nav class="dock panel">
