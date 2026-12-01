@@ -1,86 +1,67 @@
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Qurb · How it works</title>
-  <meta name="description" content="An interactive 3D walkthrough of Qurb's architecture — from a person's tap to the database and back." />
+  <title>قُرب · كيف يعمل</title>
+  <meta name="description" content="جولة ثلاثية الأبعاد في طريقة عمل قُرب: من لمسة الشخص حتى قاعدة البيانات ثم رجوعه نتيجة." />
   <meta name="theme-color" content="#15100c" />
-  <link rel="icon" href="/star.svg" type="image/svg+xml" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="icon" href="/icon.png" type="image/png" />
+  <link rel="preload" href="/fonts/thmanyah-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/thmanyah-Bold.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body data-mode="hero">
   <div id="stage"></div>
-
-  <div id="loader"><svg viewBox="-50 -50 100 100"><path d="M0-44 12-29 32-32 29-12 44 0 29 12 32 32 12 29 0 44-12 29-32 32-29 12-44 0-29-12-32-32-12-29Z"/></svg></div>
+  <div id="loader"><img src="/logo.png" alt="" /></div>
 
   <header class="top">
-    <button id="brand" class="brand" aria-label="Home">
-      <svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="M0-44 12-29 32-32 29-12 44 0 29 12 32 32 12 29 0 44-12 29-32 32-29 12-44 0-29-12-32-32-12-29Z"/><circle r="12"/></svg>
-      <span class="brand-text"><b id="brand-name"></b><small id="brand-tag"></small></span>
+    <button id="brand" class="brand">
+      <img src="/logo.png" alt="قُرب" />
+      <span><b id="brand-name"></b><small id="brand-tag"></small></span>
     </button>
-    <nav class="tabs" aria-label="Mode">
-      <button id="tab-tour"></button>
-      <button id="tab-scen"></button>
-    </nav>
     <button id="lang" class="lang"></button>
   </header>
 
-  <section id="hero" class="hero show">
-    <p class="eyebrow">قُرب · Qurb</p>
+  <section id="hero" class="hero">
     <h1 id="hero-title"></h1>
-    <p id="hero-body" class="lead"></p>
+    <p id="hero-body"></p>
     <div class="cta">
-      <button id="go-tour" class="primary"></button>
-      <button id="go-scen" class="ghost"></button>
+      <button id="go-start" class="btn primary"></button>
+      <button id="go-watch" class="btn ghost"></button>
     </div>
-    <div id="hero-stats" class="stats"></div>
   </section>
 
-  <section id="tour" class="tour">
-    <article id="t-card" class="card panel">
-      <div class="row"><span id="t-kicker" class="kicker"></span><span id="t-count" class="count"></span></div>
-      <h2 id="t-title"></h2>
-      <p id="t-body"></p>
-      <ul id="t-points"></ul>
-      <div class="nav">
-        <button id="t-prev" class="arrow" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <button id="t-next" class="arrow next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-      </div>
-    </article>
-    <nav id="t-dots" class="dots panel" aria-label="Stages"></nav>
-  </section>
+  <article id="card" class="card panel">
+    <div class="kick"><span id="c-kicker"></span></div>
+    <h2 id="c-title"></h2>
+    <h3 id="c-sub"></h3>
+    <p id="c-body"></p>
+    <ul id="c-points"></ul>
+    <div id="c-tech" class="tech"></div>
+    <div class="nav">
+      <button id="c-back" class="btn ghost small"><span></span></button>
+      <button id="c-next" class="btn primary small"><span></span></button>
+    </div>
+  </article>
 
-  <section id="scen" class="scen">
-    <div id="scen-list" class="chips panel"></div>
-    <article id="s-cap" class="cap panel">
-      <div class="row">
-        <span id="s-name" class="kicker"></span>
-        <span id="s-out" class="out" hidden></span>
-        <span id="s-count" class="count"></span>
-      </div>
-      <p id="s-text"></p>
-      <div id="s-path" class="path"></div>
-      <div class="foot">
-        <code id="s-code"></code>
-        <div class="ctrl">
-          <button id="s-prev" class="arrow" aria-label="Previous step"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-          <button id="play" class="play" data-state="pause" aria-label="Play / pause">
-            <svg class="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
-            <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
-            <svg class="i-replay" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg>
-          </button>
-          <button id="s-next" class="arrow next" aria-label="Next step"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-        </div>
-      </div>
-      <div id="s-bar" class="bar"></div>
-    </article>
-  </section>
+  <article id="rcard" class="card panel">
+    <div id="req-list" class="reqs"></div>
+    <div class="where"><span id="r-where"></span><em id="r-out" hidden></em></div>
+    <p id="r-text"></p>
+    <div class="rfoot">
+      <div id="r-bar" class="bar"></div>
+      <button id="r-play" class="play" data-state="pause" aria-label="play">
+        <svg class="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
+        <svg class="i-replay" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg>
+      </button>
+    </div>
+  </article>
 
-  <aside id="info" class="info panel"></aside>
-  <p id="hint" class="hint"></p>
+  <nav class="dock panel">
+    <div id="steps" class="steps"></div>
+    <button id="req-tab" class="req-tab"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span></span></button>
+  </nav>
 
   <script type="module" src="/src/main.js"></script>
 </body>
