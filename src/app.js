@@ -26,10 +26,24 @@ const T = (o) => (o == null ? '' : typeof o === 'string' ? o : o[lang] ?? o.en ?
 const hasArabic = (s) => /[؀-ۿ]/.test(s);
 const FONT = "'Thmanyah Sans', 'Segoe UI', Tahoma, sans-serif";
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Thmanyah Sans', monospace";
-const C = {
-  sand: '#fdf9f2', card: '#ffffff', inset: '#f1ede6', ink: '#1c1c18', ink2: '#40484f', muted: '#6f6a61',
-  line: '#e2dbcf', terra: '#9b4511', sky: '#006192', amber: '#9d6a23', navy: '#00486e',
+const PAL = {
+  light: {
+    sand: '#fdf9f2', card: '#ffffff', paper: '#ffffff', inset: '#f1ede6', ink: '#1c1c18', ink2: '#40484f', muted: '#6f6a61',
+    line: '#e2dbcf', terra: '#9b4511', sky: '#006192', amber: '#9d6a23', navy: '#00486e',
+    code: '#faf7f1', board: '#fbf8f2', rowline: '#efe9df', boardLine: '#d9d0c1', erBorder: '#d9d1c3', nul: '#a9a296', comment: '#8a8378', dots: 'rgba(64,72,79,0.16)',
+    bg: 0xfdf9f2, ground: 0xfbf6ec, plate: 0xfffdf8, plateSide: 0xf3ede2, top: 0xf4efe6, soft: 0xe9e3d8, white: 0xffffff,
+    hemi: [0xfffaf0, 0xefe4d2, 1.8], sun: 2.1, ao: 0x5a3a20, face: 0xfbfaf7,
+  },
+  dark: {
+    sand: '#17130f', card: '#221c17', paper: '#241e19', inset: '#2e2620', ink: '#f3eee5', ink2: '#c2baae', muted: '#9a9184',
+    line: '#3d342b', terra: '#e98552', sky: '#6db6e0', amber: '#dba65c', navy: '#9fcdea',
+    code: '#1b1713', board: '#1e1915', rowline: '#332b24', boardLine: '#4a3f34', erBorder: '#4a3f34', nul: '#756c60', comment: '#8a8174', dots: 'rgba(243,238,229,0.09)',
+    bg: 0x17130f, ground: 0x1d1813, plate: 0x3d3833, plateSide: 0x322d29, top: 0x47413b, soft: 0x58514a, white: 0x47413b,
+    hemi: [0xeeeae4, 0x25211d, 1.7], sun: 2.2, ao: 0x000000, face: 0xeeeae3,
+  },
 };
+let theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+const C = { ...PAL[theme] };
 // one colour per scenario, from the brand palette (no green)
 const SCEN_COLORS = ['#9b4511', '#006192', '#9d6a23', '#00486e', '#c0622a', '#805209', '#2f6f93'];
 const colorOf = (i) => SCEN_COLORS[i % SCEN_COLORS.length];
@@ -43,6 +57,13 @@ const TXT = {
     'اختر سيناريو وتابع البيانات نفسها خطوة بخطوة: من الشاشة، عبر الإنترنت والخادم، إلى قاعدة البيانات، ثم رجوعها.'),
   becomes: L('becomes', 'يصير'),
   tap: L('Tap a table to zoom in', 'اضغط على جدول لتقرّب عليه'),
+  pick: L('Choose a scenario', 'اختر سيناريو'),
+  steps: (n) => L(`${n} steps`, `${n} خطوات`),
+  full: L('Full size', 'حجم كامل'), fit: L('Fit', 'ملاءمة'),
+  tapZoom: L('Tap to enlarge', 'اضغط للتكبير'), tapInfo: L('Tap for details', 'اضغط للتفاصيل'),
+  service: L('Outside service', 'خدمة خارجية'), station: L('Station', 'محطة'),
+  usedBy: L('Connected to', 'متصلة بـ'), usedIn: L('Appears in', 'تظهر في'), notUsed: L('Not used in the scenarios shown here.', 'لا تظهر في السيناريوهات المعروضة هنا.'),
+  details: L('Technical details', 'التفاصيل التقنية'), stepN: (k) => L(`step ${k}`, `الخطوة ${k}`),
   stepOf: (k, n) => L(`${k} / ${n}`, `${k} / ${n}`),
 };
 
@@ -59,7 +80,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 stage.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(C.sand);
+scene.background = new THREE.Color(C.bg);
 
 // orthographic: 1 world unit = `zoom` pixels
 const camera = new THREE.OrthographicCamera(-innerWidth / 2, innerWidth / 2, innerHeight / 2, -innerHeight / 2, 0.1, 600);
@@ -80,8 +101,9 @@ controls.touches.two = CameraControls.ACTION.TOUCH_ZOOM_TRUCK;
 controls.touches.one = CameraControls.ACTION.TOUCH_ROTATE;
 
 // light: soft daylight + a warm sky fill
-scene.add(new THREE.HemisphereLight(0xfffaf0, 0xefe4d2, 1.8));
-const sun = new THREE.DirectionalLight(0xfff4e2, 2.1);
+const hemi = new THREE.HemisphereLight(...C.hemi);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff4e2, C.sun);
 sun.position.set(-30, 60, 40);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
@@ -97,7 +119,7 @@ const ao = new N8AOPass(scene, camera, innerWidth, innerHeight);
 ao.configuration.aoRadius = 2.2;
 ao.configuration.distanceFalloff = 1.2;
 ao.configuration.intensity = 2.2;
-ao.configuration.color = new THREE.Color(0x5a3a20);
+ao.configuration.color = new THREE.Color(C.ao);
 ao.configuration.gammaCorrection = false;
 ao.setQualityMode('Medium');
 composer.addPass(ao);
@@ -162,27 +184,44 @@ function wrapChars(g, line, max) {
 // ───────────────────────────────────────────── materials
 const mat = (color, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
 const M = {
-  plate: mat(0xfffdf8, 0.9), plateSide: mat(0xf3ede2, 0.9), inlay: mat(0xf1ede6, 0.95),
-  ink: mat(0x2b2a26, 0.55, 0.1), soft: mat(0xe9e3d8, 0.85), terra: mat(0x9b4511, 0.7), sky: mat(0x006192, 0.6),
-  amber: mat(0x9d6a23, 0.7), sand: mat(0xe7dccb, 0.9), white: mat(0xffffff, 0.8), navy: mat(0x00486e, 0.6),
+  plate: mat(C.plate, 0.9), plateSide: mat(C.plateSide, 0.9), inlay: mat(0xf1ede6, 0.95),
+  ink: mat(0x2b2a26, 0.55, 0.1), soft: mat(C.soft, 0.85), terra: mat(0x9b4511, 0.7), sky: mat(0x006192, 0.6),
+  amber: mat(0x9d6a23, 0.7), sand: mat(0xe7dccb, 0.9), white: mat(C.white, 0.8), navy: mat(0x00486e, 0.6),
 };
 function shadowAll(o) { o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); }
 
 // ───────────────────────────────────────────── world
 const world = new THREE.Group();
 scene.add(world);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0xfbf6ec, roughness: 1 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: C.ground, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 // faint dot grid
-{
+let gridMesh = null;
+function buildGrid() {
+  if (gridMesh) { scene.remove(gridMesh); gridMesh.material.map.dispose(); }
   const [c, g] = makeCanvas(64, 64, 2);
-  g.fillStyle = 'rgba(64,72,79,0.16)'; g.beginPath(); g.arc(32, 32, 1.6, 0, Math.PI * 2); g.fill();
+  g.fillStyle = C.dots; g.beginPath(); g.arc(32, 32, 1.6, 0, Math.PI * 2); g.fill();
   const t = texOf(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(200, 200);
   const grid = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
   grid.rotation.x = -Math.PI / 2; grid.position.y = 0.005;
   scene.add(grid);
+  gridMesh = grid;
+}
+buildGrid();
+function applyTheme() {
+  Object.assign(C, PAL[theme]);
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name=theme-color]').content = C.sand;
+  scene.background.set(C.bg);
+  ground.material.color.set(C.ground);
+  hemi.color.set(C.hemi[0]); hemi.groundColor.set(C.hemi[1]); hemi.intensity = C.hemi[2];
+  sun.intensity = C.sun;
+  ao.configuration.color = new THREE.Color(C.ao);
+  M.plate.color.set(C.plate); M.plateSide.color.set(C.plateSide); M.soft.color.set(C.soft); M.white.color.set(C.white);
+  $('#logo').src = theme === 'dark' ? '/logo.png' : '/logo-ink.png';
+  buildGrid();
 }
 
 const SP = 11.5;            // distance between station centres
@@ -273,7 +312,7 @@ function icon(id) {
 function plaqueTexture(def) {
   const W = 620, H = 150;
   const [c, g] = makeCanvas(W, H, 3);
-  rr(g, 0, 0, W, H, 22); g.fillStyle = '#ffffff'; g.fill();
+  rr(g, 0, 0, W, H, 22); g.fillStyle = C.paper; g.fill();
   g.lineWidth = 2; g.strokeStyle = C.line; g.stroke();
   g.font = `700 50px ${FONT}`; g.fillStyle = C.ink;
   txt(g, T(def.name), 34, 68, W - 68, rtl() ? 'right' : 'left');
@@ -285,12 +324,12 @@ function buildStation(def) {
   const g = new THREE.Group();
   const plate = new THREE.Mesh(new RoundedBoxGeometry(PW, PH, PW, 5, 0.38), M.plate);
   plate.position.y = PH / 2;
-  const top = new THREE.Mesh(new RoundedBoxGeometry(PW - 1.0, 0.06, PW - 1.0, 3, 0.03), new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.95 }));
+  const top = new THREE.Mesh(new RoundedBoxGeometry(PW - 1.0, 0.06, PW - 1.0, 3, 0.03), new THREE.MeshStandardMaterial({ color: C.top, roughness: 0.95 }));
   top.position.y = PH + 0.01;
   const ic = icon(def.id);
   ic.position.set(0, PH, -0.7);
   // plaque on a little stand, tilted toward the camera
-  const pl = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6 * 150 / 620), new THREE.MeshBasicMaterial({ map: plaqueTexture(def), toneMapped: false, color: 0xf7f5f0 }));
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6 * 150 / 620), new THREE.MeshBasicMaterial({ map: plaqueTexture(def), toneMapped: false, color: C.face }));
   pl.position.set(0, PH + 0.62, 2.55);
   pl.rotation.x = -0.62;
   const stand = new THREE.Mesh(new RoundedBoxGeometry(5.7, 0.2, 1.0, 2, 0.08), M.plateSide);
@@ -336,7 +375,7 @@ function buildLane(from, to, kind) {
 function serviceTexture(s) {
   const W = 420, H = 120;
   const [c, g] = makeCanvas(W, H, 3);
-  rr(g, 0, 0, W, H, 18); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 2; g.strokeStyle = C.line; g.stroke();
+  rr(g, 0, 0, W, H, 18); g.fillStyle = C.paper; g.fill(); g.lineWidth = 2; g.strokeStyle = C.line; g.stroke();
   g.font = `700 36px ${FONT}`; g.fillStyle = C.ink; txt(g, T(s.name), 24, 54, W - 48, 'center');
   g.font = `500 24px ${FONT}`; g.fillStyle = C.ink2; txt(g, T(s.note), 24, 92, W - 48, 'center');
   return texOf(c);
@@ -350,7 +389,7 @@ function buildServices() {
     const g = new THREE.Group();
     const tile = new THREE.Mesh(new RoundedBoxGeometry(3.3, 0.36, 1.25, 3, 0.12), M.plate);
     tile.position.y = 0.18;
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 3.1 * 120 / 420), new THREE.MeshBasicMaterial({ map: serviceTexture(s), toneMapped: false, color: 0xf7f5f0 }));
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 3.1 * 120 / 420), new THREE.MeshBasicMaterial({ map: serviceTexture(s), toneMapped: false, color: C.face }));
     face.rotation.x = -Math.PI / 2; face.position.y = 0.37;
     shadowAll(tile);
     g.add(tile, face);
@@ -400,7 +439,7 @@ function paintCode(g, line, x, y) {
   const draw = (s, col) => { if (!s) return; g.fillStyle = col; g.fillText(s, cx, y); cx += g.measureText(s).width; };
   while ((m = re.exec(line))) {
     draw(line.slice(last, m.index), C.ink);
-    if (m[1]) draw(m[1], '#8a8378');
+    if (m[1]) draw(m[1], C.comment);
     else if (m[2]) draw(m[2], C.terra);
     else if (m[3]) draw(m[3], C.sky);
     else if (m[4]) draw(m[4], C.navy);
@@ -430,7 +469,7 @@ function drawLayerCard(key, d, color) {
     H = top + 18 + body.length * 33 + 30;
   }
   const [c, g] = makeCanvas(W, H, RES);
-  rr(g, 2, 2, W - 4, H - 4, 22); g.fillStyle = '#ffffff'; g.fill();
+  rr(g, 2, 2, W - 4, H - 4, 22); g.fillStyle = C.paper; g.fill();
   g.lineWidth = 2; g.strokeStyle = C.line; g.stroke();
   rr(g, 2, 2, W - 4, 8, 4); g.fillStyle = color; g.fill();
   cardHeader(g, W, i, layer, where, color);
@@ -446,22 +485,24 @@ function drawLayerCard(key, d, color) {
       y += h + 14;
     });
   } else {
-    rr(g, 22, y, W - 44, H - y - 22, 14); g.fillStyle = '#faf7f1'; g.fill();
+    rr(g, 22, y, W - 44, H - y - 22, 14); g.fillStyle = C.code; g.fill();
     g.font = `500 22px ${MONO}`;
     body.forEach((ln, k) => paintCode(g, ln, 38, y + 40 + k * 33));
   }
-  return { tex: texOf(c), w: W, h: H };
+  return { tex: texOf(c), w: W, h: H, canvas: c, title: T(layer.name) + (where ? ' · ' + where : '') };
 }
 function cardMesh(drawn, scale = CARD_W / CARD_PX) {
   const g = new THREE.Group();
   const w = drawn.w * scale, h = drawn.h * scale;
   const slab = new THREE.Mesh(new RoundedBoxGeometry(w, h, 0.12, 3, 0.06), M.white);
   slab.position.z = -0.065;
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: drawn.tex, toneMapped: false, color: 0xfbfaf7 }));
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: drawn.tex, toneMapped: false, color: C.face }));
   face.position.z = 0.0;
   slab.castShadow = true;
   g.add(slab, face);
   g.userData.size = [w, h];
+  g.userData.canvas = drawn.canvas;
+  g.userData.title = drawn.title;
   return g;
 }
 // a small arrow tag between two cards: "becomes JSON"
@@ -595,10 +636,10 @@ function erLayout(rows) {
 function drawErCard(n, color, res) {
   const [c, g] = makeCanvas(n.w, n.h, res);
   rr(g, 2, 2, n.w - 4, n.h - 4, 14);
-  g.fillStyle = n.stub ? '#faf7f1' : '#ffffff'; g.fill();
+  g.fillStyle = n.stub ? C.code : C.paper; g.fill();
   g.lineWidth = n.main ? 3.5 : 2;
   if (n.stub) g.setLineDash([7, 6]);
-  g.strokeStyle = n.main ? color : n.stub ? '#cfc6b7' : '#d9d1c3'; g.stroke(); g.setLineDash([]);
+  g.strokeStyle = n.main ? color : C.erBorder; g.stroke(); g.setLineDash([]);
   g.save(); rr(g, 2, 2, n.w - 4, ER.HEAD, 14); g.clip();
   g.fillStyle = n.main ? color + '1f' : C.inset; g.fillRect(0, 0, n.w, ER.HEAD); g.restore();
   let x = 14;
@@ -617,9 +658,9 @@ function drawErCard(n, color, res) {
   if (!n.stub) {
     const K = CLASSES[n.table] || { orm: '—', api: '—', dart: '—' };
     const seg = (label, name, sx, sy, max) => {
-      g.font = `600 11px ${MONO_ER}`; g.fillStyle = '#8a8378'; g.fillText(label, sx, sy);
+      g.font = `600 11px ${MONO_ER}`; g.fillStyle = C.comment; g.fillText(label, sx, sy);
       const lw = g.measureText(label).width + 6;
-      g.font = `600 15.5px ${MONO_ER}`; g.fillStyle = name === '—' ? '#a9a296' : C.navy;
+      g.font = `600 15.5px ${MONO_ER}`; g.fillStyle = name === '—' ? C.nul : C.navy;
       g.fillText(fit(g, name, max - lw), sx + lw, sy);
     };
     const half = (n.w - 28) / 2;
@@ -634,7 +675,7 @@ function drawErCard(n, color, res) {
     const y = y0 + i * ER.ROW;
     const fe = n.fkEdges && n.fkEdges[i];
     if ((n.changed || []).includes(name)) { g.fillStyle = 'rgba(157,106,35,.16)'; g.fillRect(6, y + 2, n.w - 12, ER.ROW - 3); }
-    if (i) { g.fillStyle = '#efe9df'; g.fillRect(12, y, n.w - 24, 1); }
+    if (i) { g.fillStyle = C.rowline; g.fillRect(12, y, n.w - 24, 1); }
     let bx = 12;
     if (name === pk) {
       rr(g, bx, y + 8, 32, 21, 5); g.fillStyle = C.amber; g.fill();
@@ -655,7 +696,7 @@ function drawErCard(n, color, res) {
     g.fillText(fit(g, name, vx - nx - 8), nx, y + 24);
     const val = v === null || v === undefined ? 'NULL' : String(v);
     g.font = `${fe || name === pk ? 700 : 500} 16.5px ${hasArabic(val) ? FONT : MONO_ER}`;
-    g.fillStyle = v === null ? '#a9a296' : fe ? C.sky : name === pk ? C.amber : typeof v === 'number' ? C.sky : C.ink;
+    g.fillStyle = v === null ? C.nul : fe ? C.sky : name === pk ? C.amber : typeof v === 'number' ? C.sky : C.ink;
     txt(g, val, vx, y + 24, n.w - vx - 12);
   });
   if (n.stub) { g.font = `500 13px ${FONT}`; g.fillStyle = C.muted; txt(g, T(ERT.linked), 14, n.h - 12, n.w - 28); }
@@ -664,8 +705,8 @@ function drawErCard(n, color, res) {
 function drawErBoard(R, color, lay, W, H, ox, oy, res) {
   const [c, g] = makeCanvas(W, H, res);
   const ar = rtl();
-  rr(g, 3, 3, W - 6, H - 6, 26); g.fillStyle = '#fbf8f2'; g.fill();
-  g.lineWidth = 3; g.strokeStyle = '#d9d0c1'; g.stroke();
+  rr(g, 3, 3, W - 6, H - 6, 26); g.fillStyle = C.board; g.fill();
+  g.lineWidth = 3; g.strokeStyle = C.boardLine; g.stroke();
   g.font = `700 30px ${FONT}`; g.fillStyle = C.ink;
   txt(g, T(R.name) + ' · ' + T(ERT.title), 48, 56, W - 96 - 560, ar ? 'right' : 'left');
   g.font = `500 18px ${FONT}`; g.fillStyle = C.ink2;
@@ -689,7 +730,7 @@ function drawErBoard(R, color, lay, W, H, ox, oy, res) {
   lay.edges.forEach((e) => {
     const pts = e.pts.map(P);
     g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-    g.lineWidth = 7; g.strokeStyle = '#fbf8f2'; g.stroke();
+    g.lineWidth = 7; g.strokeStyle = C.board; g.stroke();
     g.lineWidth = 2.6; g.strokeStyle = C.sky; g.stroke();
     const [ax, ay] = pts[0], [bx] = pts[1];
     const d = Math.sign(bx - ax) || 1;
@@ -704,7 +745,7 @@ function drawErBoard(R, color, lay, W, H, ox, oy, res) {
   });
   lay.edges.forEach((e) => {
     const [x, y] = P(e.badge);
-    g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+    g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.fillStyle = C.paper; g.fill();
     g.lineWidth = 2.5; g.strokeStyle = C.sky; g.stroke();
     g.font = `800 14px ${MONO_ER}`; g.fillStyle = C.sky; g.textAlign = 'center'; g.fillText(String(e.n), x, y + 5); g.textAlign = 'left';
   });
@@ -719,7 +760,7 @@ function drawErBoard(R, color, lay, W, H, ox, oy, res) {
     const cx = 48 + (k % ncol) * cw, cy = ly + 30 + Math.floor(k / ncol) * 58;
     const x0 = ar ? W - cx - cw : cx;
     const bxp = ar ? x0 + cw - 16 : x0 + 14;
-    g.beginPath(); g.arc(bxp, cy + 12, 12, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.strokeStyle = C.sky; g.stroke();
+    g.beginPath(); g.arc(bxp, cy + 12, 12, 0, Math.PI * 2); g.fillStyle = C.paper; g.fill(); g.lineWidth = 2; g.strokeStyle = C.sky; g.stroke();
     g.font = `800 12px ${MONO_ER}`; g.fillStyle = C.sky; g.textAlign = 'center'; g.fillText(String(e.n), bxp, cy + 16); g.textAlign = 'left';
     const tx = ar ? x0 : x0 + 36, tw = cw - 48;
     g.font = `600 17px ${MONO_ER}`; g.fillStyle = C.navy;
@@ -744,7 +785,13 @@ function buildEr(ri) {
   const H = oy + lay.maxY + 46 + 30 + relRows * 58 + 30;
   const res = Math.min(2.4, 8192 / Math.max(W, H));
   const group = new THREE.Group();
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(W * ERU, H * ERU), new THREE.MeshBasicMaterial({ map: drawErBoard(R, color, lay, W, H, ox, oy, res), toneMapped: false, color: 0xfbfaf7 }));
+  const boardTex = drawErBoard(R, color, lay, W, H, ox, oy, res);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(W * ERU, H * ERU), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: false, color: C.face }));
+  // one flat picture of the whole map, for the lightbox
+  const full = document.createElement('canvas');
+  full.width = boardTex.image.width; full.height = boardTex.image.height;
+  const fg = full.getContext('2d');
+  fg.drawImage(boardTex.image, 0, 0);
   const slab = new THREE.Mesh(new RoundedBoxGeometry(W * ERU, H * ERU, 0.16, 3, 0.08), M.plate);
   slab.position.z = -0.09; slab.castShadow = true;
   group.add(slab, face);
@@ -754,7 +801,9 @@ function buildEr(ri) {
     const card = new THREE.Group();
     const b = new THREE.Mesh(new RoundedBoxGeometry(n.w * ERU, n.h * ERU, 0.08, 2, 0.035), M.white);
     b.position.z = -0.04; b.castShadow = true;
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(n.w * ERU, n.h * ERU), new THREE.MeshBasicMaterial({ map: drawErCard(n, color, res), toneMapped: false, color: 0xfbfaf7 }));
+    const ct = drawErCard(n, color, res);
+    fg.drawImage(ct.image, Math.round(x * res), Math.round((oy + n.y) * res));
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(n.w * ERU, n.h * ERU), new THREE.MeshBasicMaterial({ map: ct, toneMapped: false, color: C.face }));
     f.position.z = 0.002;
     card.add(b, f);
     card.position.set((x + n.w / 2 - W / 2) * ERU, (H / 2 - (oy + n.y + n.h / 2)) * ERU, 0.16);
@@ -764,6 +813,8 @@ function buildEr(ri) {
     cards.push(card);
   });
   group.userData.size = [W * ERU, H * ERU];
+  group.userData.canvas = full;
+  group.userData.title = T(R.name) + ' · ' + T(ERT.title);
   return { group, cards };
 }
 
@@ -844,7 +895,7 @@ function clearShown(fast) {
 function highlight(id, color) {
   Object.values(stations).forEach((s) => {
     const on = s.def.id === id;
-    const tint = new THREE.Color(0xf4efe6).lerp(new THREE.Color(color), on ? 0.55 : 0);
+    const tint = new THREE.Color(C.top).lerp(new THREE.Color(color), on ? 0.55 : 0);
     gsap.to(s.top.material.color, { r: tint.r, g: tint.g, b: tint.b, duration: 0.5 });
     gsap.to(s.group.position, { y: on ? 0.25 : 0, duration: 0.6, ease: 'power2.out' });
   });
@@ -1016,25 +1067,29 @@ function focusStation(id) {
   if (cur.ri != null) return;
   const s = stations[id];
   frame([s.group, ...serviceTiles.filter((t) => t.def.parent === id).map((t) => t.group)], { margin: 1.5 });
-  $('#h-title').textContent = T(s.def.name) + ' · ' + T(s.def.title);
-  $('#h-body').textContent = T(s.def.body);
 }
 
 // ───────────────────────────────────────────── UI
 function renderTop() {
-  $('#brand-name').textContent = T(UI.brand);
-  $('#brand-tag').textContent = T(UI.tagline);
   $('#lang').textContent = lang === 'ar' ? 'English' : 'عربي';
-  $('#scen').innerHTML = REQUESTS.map((R, i) => `<button type="button" data-i="${i}" class="${cur.ri === i ? 'on' : ''}"><i style="background:${colorOf(i)}"></i>${T(R.name)}</button>`).join('');
-  $('#scen').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => startScenario(+b.dataset.i)));
-  const on = $('#scen button.on');
-  if (on) on.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  $('#scen-name').textContent = cur.ri == null ? T(TXT.pick) : T(REQUESTS[cur.ri].name);
+  $('#scen-dot').style.background = cur.ri == null ? '' : colorOf(cur.ri);
+  $('#scen-list').innerHTML = REQUESTS.map((R, i) => `<button type="button" role="option" data-i="${i}" class="${cur.ri === i ? 'on' : ''}"><b>${i + 1}</b><i style="background:${colorOf(i)}"></i><span>${T(R.name)}</span><small>${T(TXT.steps(R.steps.length))}</small></button>`).join('');
+  $('#scen-list').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { closeList(); startScenario(+b.dataset.i); }));
   if (cur.ri == null) {
     $('#h-title').textContent = T(TXT.title);
     $('#h-body').textContent = T(TXT.body);
     $('#h-go').textContent = T(TXT.watch);
   }
 }
+function closeList() { $('#scen-list').hidden = true; $('#scen-btn').setAttribute('aria-expanded', 'false'); }
+$('#scen-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = $('#scen-list').hidden;
+  $('#scen-list').hidden = !open;
+  $('#scen-btn').setAttribute('aria-expanded', String(open));
+});
+addEventListener('click', (e) => { if (!e.target.closest('#scen-wrap')) closeList(); });
 function renderDots() {
   const R = REQUESTS[cur.ri];
   $('#b-dots').innerHTML = R.steps.map((s, k) => `<button type="button" data-k="${k}" class="${s.lane}" aria-label="${k + 1}"></button>`).join('');
@@ -1060,6 +1115,16 @@ $('#brand').addEventListener('click', goHome);
 $('#b-prev').addEventListener('click', () => { setAuto(false); goStep(cur.k - 1, false); });
 $('#b-next').addEventListener('click', () => { setAuto(false); goStep(cur.k + 1, true); });
 $('#b-play').addEventListener('click', () => setAuto(!autoplay));
+$('#theme').addEventListener('click', () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('qurb-arch-theme', theme); } catch {}
+  applyTheme();
+  const keep = cur.ri, k = cur.k;
+  clearShown(true);
+  buildWorld();
+  renderTop();
+  if (keep != null) goStep(k, false); else goHome();
+});
 $('#lang').addEventListener('click', () => {
   lang = lang === 'ar' ? 'en' : 'ar';
   try { localStorage.setItem('qurb-arch-lang', lang); } catch {}
@@ -1071,7 +1136,7 @@ $('#lang').addEventListener('click', () => {
   if (keep != null) { renderDots(); goStep(k, false); } else goHome();
 });
 addEventListener('keydown', (e) => {
-  if (cur.ri == null) return;
+  if (cur.ri == null || !$('#lb').hidden) return;
   const fwd = rtl() ? 'ArrowLeft' : 'ArrowRight', bwd = rtl() ? 'ArrowRight' : 'ArrowLeft';
   if (e.key === fwd) { setAuto(false); goStep(cur.k + 1, true); }
   else if (e.key === bwd) { setAuto(false); goStep(cur.k - 1, false); }
@@ -1084,7 +1149,67 @@ function applyLang() {
   document.title = lang === 'ar' ? 'قُرب · كيف يعمل' : 'Qurb · How it works';
 }
 
-// picking: stations (home), ER cards (database step)
+// lightbox: a card or the whole data map, sharp; or an info sheet
+function openPicture(canvas, title) {
+  setAuto(false);
+  const lb = $('#lb');
+  lb.classList.remove('sheet', 'full');
+  $('#lb-title').textContent = title || '';
+  $('#lb-zoom').hidden = false;
+  $('#lb-zoom').textContent = T(TXT.full);
+  const body = $('#lb-body');
+  body.innerHTML = '';
+  body.appendChild(canvas);
+  lb.hidden = false;
+}
+function openSheet(title, html) {
+  setAuto(false);
+  const lb = $('#lb');
+  lb.classList.add('sheet'); lb.classList.remove('full');
+  $('#lb-title').textContent = title;
+  $('#lb-zoom').hidden = true;
+  $('#lb-body').innerHTML = `<div class="sheet-in">${html}</div>`;
+  $('#lb-body').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
+    const [ri, k] = b.dataset.go.split(':').map(Number);
+    closeLb();
+    if (cur.ri !== ri) startScenario(ri);
+    setAuto(false);
+    goStep(k, false);
+  }));
+  lb.hidden = false;
+}
+function closeLb() { $('#lb').hidden = true; $('#lb-body').innerHTML = ''; }
+const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+function toggleFull() {
+  const lb = $('#lb');
+  lb.classList.toggle('full');
+  $('#lb-zoom').textContent = T(lb.classList.contains('full') ? TXT.fit : TXT.full);
+}
+$('#lb-zoom').addEventListener('click', toggleFull);
+$('#lb-close').addEventListener('click', closeLb);
+$('#lb').addEventListener('click', (e) => { if (e.target.id === 'lb') closeLb(); });
+$('#lb-body').addEventListener('click', (e) => { if (e.target.tagName === 'CANVAS') toggleFull(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#lb').hidden) { e.stopImmediatePropagation(); closeLb(); } }, true);
+
+function stationSheet(id) {
+  const s = STATIONS.find((x) => x.id === id);
+  const pts = T(s.points) || [];
+  const rows = (s.details || []).map(([a, b]) => `<dt>${esc(T(a))}</dt><dd>${esc(T(b))}</dd>`).join('');
+  openSheet(T(s.name), `<span class="tag">${esc(T(TXT.station))} · <bdi>${esc(s.plaque)}</bdi></span><h2>${esc(T(s.title))}</h2><p>${esc(T(s.body))}</p>`
+    + (pts.length ? `<ul>${pts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '')
+    + (rows ? `<h3>${esc(T(TXT.details))}</h3><dl>${rows}</dl>` : ''));
+}
+function serviceSheet(def) {
+  const parent = STATIONS.find((x) => x.id === def.parent);
+  const uses = [];
+  REQUESTS.forEach((R, ri) => R.steps.forEach((st, k) => { if (st.helper && st.helper.includes(def.match)) uses.push([ri, k, st]); }));
+  openSheet(T(def.name), `<span class="tag">${esc(T(TXT.service))}</span><h2>${esc(T(def.name))}</h2><p>${esc(T(def.note))}</p>`
+    + `<dl><dt>${esc(T(TXT.usedBy))}</dt><dd>${esc(T(parent.name))} · <bdi>${esc(parent.plaque)}</bdi></dd></dl>`
+    + `<h3>${esc(T(TXT.usedIn))}</h3>`
+    + (uses.length ? uses.map(([ri, k, st]) => `<button class="use" type="button" data-go="${ri}:${k}"><b>${esc(T(REQUESTS[ri].name))} · ${esc(T(TXT.stepN(k + 1)))}</b>${esc(T(st))}</button>`).join('') : `<p>${esc(T(TXT.notUsed))}</p>`));
+}
+
+// picking: data cards and the map (enlarge), stations and services (details)
 const ray = new THREE.Raycaster();
 let down = null;
 const ndc = (e) => new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -1096,35 +1221,37 @@ function pickStation(e) {
   while (o && !o.userData.id) o = o.parent;
   return o ? o.userData.id : null;
 }
+function pick(e) {
+  ray.setFromCamera(ndc(e), camera);
+  const cards = shown.filter((o) => o.userData.canvas);
+  const ch = ray.intersectObjects(cards, true)[0];
+  if (ch) { let o = ch.object; while (o && !o.userData.canvas) o = o.parent; return { kind: 'pic', obj: o, d: ch.distance }; }
+  const sh = ray.intersectObjects(serviceTiles.map((t) => t.group), true)[0];
+  if (sh) { const t = serviceTiles.find((x) => { let o = sh.object; while (o) { if (o === x.group) return true; o = o.parent; } return false; }); return { kind: 'svc', def: t.def }; }
+  const id = pickStation(e);
+  if (id) return { kind: 'st', id };
+  return null;
+}
 renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
-  if (erNow) {
-    ray.setFromCamera(ndc(e), camera);
-    const hit = ray.intersectObjects(erNow.cards, true)[0];
-    if (hit) {
-      let c = hit.object; while (c && !erNow.cards.includes(c)) c = c.parent;
-      setAuto(false);
-      frame([c], { margin: 1.25, maxZoom: 200 });
-      return;
-    }
-    if (ray.intersectObject(erNow.group, true).length) { frame([stations.data.group, erNow.group], { margin: 1.02 }); return; }
-  }
-  const id = pickStation(e);
-  if (id && cur.ri == null) focusStation(id);
+  const h = pick(e);
+  if (!h) return;
+  if (h.kind === 'pic') openPicture(h.obj.userData.canvas, h.obj.userData.title);
+  else if (h.kind === 'svc') serviceSheet(h.def);
+  else if (h.kind === 'st') { if (cur.ri == null) focusStation(h.id); stationSheet(h.id); }
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
   const tip = $('#tip');
-  if (cur.ri != null && !erNow) { tip.hidden = true; renderer.domElement.style.cursor = ''; return; }
-  if (erNow) { tip.hidden = true; return; }
-  const id = pickStation(e);
-  renderer.domElement.style.cursor = id ? 'pointer' : '';
-  if (!id) { tip.hidden = true; return; }
-  const s = stations[id].def;
-  tip.textContent = T(s.name) + ' · ' + s.plaque;
+  if (e.pointerType === 'touch') { tip.hidden = true; return; }
+  const h = pick(e);
+  renderer.domElement.style.cursor = h ? 'pointer' : '';
+  if (!h) { tip.hidden = true; return; }
+  tip.textContent = h.kind === 'pic' ? T(TXT.tapZoom) : h.kind === 'svc' ? T(h.def.name) + ' · ' + T(TXT.tapInfo) : T(stations[h.id].def.name) + ' · ' + T(TXT.tapInfo);
   tip.style.left = e.clientX + 'px'; tip.style.top = e.clientY + 'px';
   tip.hidden = false;
 });
+renderer.domElement.addEventListener('pointerleave', () => ($('#tip').hidden = true));
 
 // ───────────────────────────────────────────── loop + resize
 let lastW = innerWidth, lastH = innerHeight;
@@ -1176,6 +1303,7 @@ function loop() {
 // ───────────────────────────────────────────── boot
 (async () => {
   applyLang();
+  applyTheme();
   try { await Promise.all([document.fonts.load(`700 20px 'Thmanyah Sans'`), document.fonts.load(`500 20px 'Thmanyah Sans'`), document.fonts.load(`400 20px 'Thmanyah Sans'`)]); } catch {}
   await new Promise((r) => (logo.complete ? r() : (logo.onload = logo.onerror = r)));
   buildWorld();
@@ -1185,5 +1313,7 @@ function loop() {
   controls.update(1);
   loop();
   setTimeout(() => document.body.classList.add('ready'), 300);
-  if (params.has('debug')) window.__qurb = { start: startScenario, go: goStep, cur: () => cur, auto: setAuto, home: goHome };
+  if (params.has('debug')) window.__qurb = { start: startScenario, go: goStep, cur: () => cur, auto: setAuto, home: goHome,
+    cardScreen: () => { const o = shown.find((x) => x.userData.canvas); const v = o.getWorldPosition(new THREE.Vector3()).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; },
+    svcSheet: (id) => serviceSheet(SERVICES.find((x) => x.id === id)) };
 })();

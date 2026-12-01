@@ -6,6 +6,7 @@
   <title>قُرب · كيف يعمل</title>
   <meta name="description" content="مخطط ثلاثي الأبعاد لطريقة عمل قُرب: البيانات نفسها خطوة بخطوة، من الشاشة حتى قاعدة البيانات ثم رجوعها." />
   <meta name="theme-color" content="#fdf9f2" />
+  <script>try{var t=localStorage.getItem("qurb-arch-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t;}catch(e){}</script>
   <link rel="icon" href="/icon.png" type="image/png" />
   <link rel="preload" href="/fonts/thmanyah-Regular.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/fonts/thmanyah-Bold.woff2" as="font" type="font/woff2" crossorigin />
@@ -15,12 +16,21 @@
   <div id="loader"><img src="/logo.png" alt="" /></div>
 
   <header id="top">
-    <button id="brand" type="button">
-      <img src="/logo.png" alt="" />
-      <span><b id="brand-name"></b><small id="brand-tag"></small></span>
-    </button>
-    <nav id="scen" aria-label="scenarios"></nav>
-    <button id="lang" type="button"></button>
+    <button id="brand" type="button" aria-label="قُرب"><img id="logo" src="/logo-ink.png" alt="قُرب" /></button>
+    <div id="scen-wrap">
+      <button id="scen-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+        <i id="scen-dot"></i><span id="scen-name"></span>
+        <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div id="scen-list" role="listbox" hidden></div>
+    </div>
+    <div class="tools">
+      <button id="theme" type="button" aria-label="theme">
+        <svg class="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+      </button>
+      <button id="lang" type="button"></button>
+    </div>
   </header>
 
   <div id="tip" hidden></div>
@@ -51,6 +61,17 @@
       </div>
     </div>
   </footer>
+
+  <div id="lb" hidden>
+    <div class="lb-box">
+      <div class="lb-head">
+        <b id="lb-title"></b>
+        <button id="lb-zoom" type="button"></button>
+        <button id="lb-close" type="button" aria-label="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div id="lb-body"></div>
+    </div>
+  </div>
 
   <script type="module" src="/src/app.js"></script>
 </body>
