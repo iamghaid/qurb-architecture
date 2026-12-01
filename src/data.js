@@ -211,7 +211,7 @@ export const REQUESTS = [
     id: 'login', color: 0xc9b28f,
     name: L('Sign in', 'تسجيل الدخول'),
     steps: [
-      { at: 'people', lane: 'go', ...L('A student types their phone (or email) and password.', 'الطالب يكتب جواله أو بريده وكلمة المرور.'), data: { kind: 'ui', code: 'LoginScreen → Session.signIn()' } },
+      { at: 'people', lane: 'go', role: 'student', ...L('A student types their phone (or email) and password.', 'الطالب يكتب جواله أو بريده وكلمة المرور.'), data: { kind: 'ui', code: 'LoginScreen → Session.signIn()' } },
       { at: 'app', lane: 'go', ...L('ApiClient sends the sign-in request.', 'ApiClient يرسل طلب الدخول.'), data: { kind: 'http', code: 'POST /auth/login\n{ "phone": "0597740001", "password": "••••••••" }' } },
       { at: 'edge', lane: 'go', ...L('Encrypted over HTTPS, through Vercel to Render.', 'مشفّر عبر HTTPS، من Vercel إلى Render.'), data: { kind: 'header', code: 'https://qurb-halaqat.vercel.app/api/auth/login\n→ qurb-backend (Render · Frankfurt)' } },
       { at: 'server', lane: 'go', ...L('auth.py looks the account up.', 'auth.py يبحث عن الحساب.'), data: { kind: 'check', code: 'routers/auth.py → login()' } },
@@ -225,7 +225,7 @@ export const REQUESTS = [
     id: 'register', color: 0xa7a097,
     name: L('New account + email', 'حساب جديد وتأكيد البريد'),
     steps: [
-      { at: 'people', lane: 'go', ...L('A visitor fills the two-step sign-up form.', 'زائر يعبّئ نموذج التسجيل بخطوتين.'), data: { kind: 'ui', code: 'RegisterScreen → Session.register()' } },
+      { at: 'people', lane: 'go', role: 'visitor', ...L('A visitor fills the two-step sign-up form.', 'زائر يعبّئ نموذج التسجيل بخطوتين.'), data: { kind: 'ui', code: 'RegisterScreen → Session.register()' } },
       { at: 'app', lane: 'go', ...L('The new account is sent.', 'يُرسل الحساب الجديد.'), data: { kind: 'http', code: 'POST /auth/register\n{ "full_name": "…", "phone": "05…", "email": "…@gmail.com",\n  "password": "••••••••", "gender": "female", "role": "student" }' } },
       { at: 'server', lane: 'go', ...L('Only student or volunteer is accepted; the password is hashed.', 'يُقبل دور الطالب أو المتطوع فقط، وتُشفّر كلمة المرور.'), data: { kind: 'check', code: 'role in SELF_SERVICE_ROLES  ✓\nhash_password() → bcrypt' } },
       { at: 'data', lane: 'go', ...L('Two rows: the account and the student profile.', 'صفّان: الحساب وملف الطالب.'), table: { name: 'users', op: 'INSERT', cols: ['full_name', 'phone', 'email', 'password_hash', 'role'] }, data: { kind: 'sql', code: 'INSERT INTO users (full_name, phone, email, password_hash, role)\nINSERT INTO students (user_id, full_name, gender)' } },
@@ -238,7 +238,7 @@ export const REQUESTS = [
     id: 'join', color: 0x8ba689,
     name: L('Join a circle', 'الانضمام لحلقة'),
     steps: [
-      { at: 'people', lane: 'go', ...L('A student opens the map near home.', 'طالب يفتح الخريطة قرب بيته.'), data: { kind: 'ui', code: 'HalaqatScreen · LocationService' } },
+      { at: 'people', lane: 'go', role: 'student', ...L('A student opens the map near home.', 'طالب يفتح الخريطة قرب بيته.'), data: { kind: 'ui', code: 'HalaqatScreen · LocationService' } },
       { at: 'app', lane: 'go', helper: 'OpenStreetMap', ...L('The app asks for circles near this point.', 'التطبيق يطلب الحلقات القريبة من هذه النقطة.'), data: { kind: 'http', code: 'GET /halaqat/nearby?lat=21.54&lng=39.17&radius_km=3' } },
       { at: 'server', lane: 'go', ...L('No paid map service: the distance is computed inside the database.', 'بلا خدمة خرائط مدفوعة: المسافة تُحسب داخل القاعدة.'), data: { kind: 'check', code: 'routers/halaqat.py → nearby_halaqat()' } },
       { at: 'data', lane: 'go', ...L('PostGIS keeps circles within 3 km and sorts them by real distance.', 'PostGIS تُبقي الحلقات ضمن 3 كم وترتّبها بالمسافة الحقيقية.'), table: { name: 'halaqat', op: 'SELECT', cols: ['name', 'location', 'gender', 'capacity', 'schedule_days'] }, data: { kind: 'sql', code: 'SELECT … FROM halaqat\nWHERE ST_DWithin(location, POINT(39.17 21.54), 3000)\nORDER BY ST_Distance(location, POINT(39.17 21.54))' } },
@@ -253,7 +253,7 @@ export const REQUESTS = [
     id: 'session', color: 0xd9a45b,
     name: L('Start class + attendance', 'بدء الجلسة والحضور'),
     steps: [
-      { at: 'people', lane: 'go', ...L('The teacher chooses «new memorization» and starts.', 'المعلم يختار «حفظ جديد» ويبدأ.'), data: { kind: 'ui', code: 'TeacherHomeScreen → «ابدأ الجلسة»' } },
+      { at: 'people', lane: 'go', role: 'teacher', ...L('The teacher chooses «new memorization» and starts.', 'المعلم يختار «حفظ جديد» ويبدأ.'), data: { kind: 'ui', code: 'TeacherHomeScreen → «ابدأ الجلسة»' } },
       { at: 'app', lane: 'go', ...L('Two calls: create today\'s session, then start it.', 'طلبان: إنشاء جلسة اليوم ثم بدؤها.'), data: { kind: 'http', code: 'POST /sessions\n{ "halaqa_id": 7, "session_date": "2026-12-01", "session_type": "new_memorization" }\nPOST /sessions/91/start' } },
       { at: 'server', lane: 'go', ...L('Only this circle\'s teacher (or its supervisor) may open it.', 'لا يفتحها إلا معلم الحلقة أو مشرفها.'), data: { kind: 'check', code: 'require_roles(teacher, …)\nensure_teaches(user, halaqa_id=7)' } },
       { at: 'data', lane: 'go', ...L('The session row gets its start time.', 'صف الجلسة يأخذ وقت البدء.'), table: { name: 'sessions', op: 'INSERT', cols: ['halaqa_id', 'teacher_id', 'session_date', 'session_type', 'started_at'] }, data: { kind: 'sql', code: 'INSERT INTO sessions (halaqa_id, teacher_id, session_date, session_type, started_at)' } },
@@ -267,7 +267,7 @@ export const REQUESTS = [
     id: 'mistake', color: 0xa1544a,
     name: L('Mistake → revision plan', 'خطأ ← خطة مراجعة'),
     steps: [
-      { at: 'people', lane: 'go', ...L('In class, the teacher hears a tajweed mistake.', 'في الحلقة، يسمع المعلم خطأ تجويد.'), data: { kind: 'ui', code: 'MushafScreen → tap word → «تجويد»' } },
+      { at: 'people', lane: 'go', role: 'teacher', ...L('In class, the teacher hears a tajweed mistake.', 'في الحلقة، يسمع المعلم خطأ تجويد.'), data: { kind: 'ui', code: 'MushafScreen → tap word → «تجويد»' } },
       { at: 'app', lane: 'go', helper: 'quran.com', ...L('The mistake is sent with its exact word: surah · ayah · word.', 'الخطأ يُرسل مع كلمته بالضبط: سورة · آية · كلمة.'), data: { kind: 'http', code: 'POST /sessions/91/errors\n{ "student_id": 18, "category": "tajweed",\n  "surah": "الملك", "ayah_range": "3", "word_key": "67:3:5" }' } },
       { at: 'edge', lane: 'go', ...L('The token travels with it.', 'الرمز يسافر معه.'), data: { kind: 'header', code: 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9…' } },
       { at: 'server', lane: 'go', ...L('Is he running this session? If not: 403.', 'هل هو صاحب هذه الجلسة؟ إن لم يكن: 403.'), data: { kind: 'check', code: 'scope.ensure_can_write_session(user, session)  ✓' } },
@@ -281,7 +281,7 @@ export const REQUESTS = [
     id: 'absence', color: 0xd9a45b,
     name: L('Teacher absent → volunteer', 'غياب المعلم ← متطوع'),
     steps: [
-      { at: 'people', lane: 'go', ...L('A teacher can\'t come for three days.', 'معلم لن يحضر ثلاثة أيام.'), data: { kind: 'ui', code: '«لن تحضر جلسة؟» → AbsenceSheet' } },
+      { at: 'people', lane: 'go', role: 'teacher', ...L('A teacher can\'t come for three days.', 'معلم لن يحضر ثلاثة أيام.'), data: { kind: 'ui', code: '«لن تحضر جلسة؟» → AbsenceSheet' } },
       { at: 'app', lane: 'go', ...L('He files the absence.', 'يرفع طلب الغياب.'), data: { kind: 'http', code: 'POST /absence-requests\n{ "halaqa_id": 7, "start_date": "2026-12-06",\n  "end_date": "2026-12-08", "reason": "سفر" }' } },
       { at: 'data', lane: 'go', ...L('Saved as «pending» for the mosque supervisor.', 'يُحفظ «بانتظار» قرار مشرف المسجد.'), table: { name: 'absence_requests', op: 'INSERT', cols: ['teacher_id', 'halaqa_id', 'start_date', 'end_date', 'status'] }, data: { kind: 'sql', code: 'INSERT INTO absence_requests (teacher_id, halaqa_id, start_date, end_date, status)\nVALUES (12, 7, \'2026-12-06\', \'2026-12-08\', \'pending\')' } },
       { at: 'output', lane: 'back', ...L('The mosque supervisor sees it on the Requests tab within seconds.', 'مشرف المسجد يراه في تبويب «الطلبات» خلال ثوانٍ.'), data: { kind: 'json', code: 'GET /pulse → changed\nGET /absence-requests → [ { "id": 14, "status": "pending" } ]' } },
@@ -296,7 +296,7 @@ export const REQUESTS = [
     id: 'chat', color: 0x8ba689,
     name: L('Message + live update', 'رسالة وتحديث لحظي'),
     steps: [
-      { at: 'people', lane: 'go', ...L('A student writes to her teacher.', 'طالبة تكتب لمعلمتها.'), data: { kind: 'ui', code: 'ChatScreen → send' } },
+      { at: 'people', lane: 'go', role: 'student', ...L('A student writes to her teacher.', 'طالبة تكتب لمعلمتها.'), data: { kind: 'ui', code: 'ChatScreen → send' } },
       { at: 'app', lane: 'go', ...L('The message is sent.', 'تُرسل الرسالة.'), data: { kind: 'http', code: 'POST /chat/with/12/messages\n{ "content": "السلام عليكم، هل الحلقة غدًا؟" }' } },
       { at: 'server', lane: 'go', ...L('Allowed only if the relationship exists now (same circle).', 'يُسمح فقط إن كانت العلاقة قائمة الآن (نفس الحلقة).'), data: { kind: 'check', code: 'chat_rules.can_send(student, teacher)  ✓' } },
       { at: 'data', lane: 'go', ...L('The message is stored; the first unread one also creates an alert.', 'تُحفظ الرسالة، وأول رسالة غير مقروءة تنشئ تنبيهًا.'), table: { name: 'chat_messages', op: 'INSERT', cols: ['conversation_id', 'sender_id', 'content'] }, data: { kind: 'sql', code: 'INSERT INTO chat_messages (conversation_id, sender_id, content)\nINSERT INTO notifications (user_id, type, content)' } },
@@ -340,4 +340,100 @@ export const UI = {
   laneBack: L('Answer', 'الرد'),
   noMatch: L('No table or column matches.', 'لا جدول ولا عمود يطابق.'),
   stepOf: L('Step', 'خطوة'),
+};
+
+// ─── v4: outside services as fixed mini-stations ─────────────────────────
+// `match` is the name a scenario step uses in its `helper` field.
+export const SERVICES = [
+  { id: 'quran', parent: 'app', icon: 'book', color: 0x8ba689, match: 'quran.com', name: L('quran.com', 'quran.com'), note: L('Mushaf pages + King Fahd Complex fonts', 'صفحات المصحف وخطوط المجمع') },
+  { id: 'osm', parent: 'app', icon: 'map', color: 0xc9b28f, match: 'OpenStreetMap', name: L('OpenStreetMap', 'OpenStreetMap'), note: L('The map tiles', 'صور الخريطة') },
+  { id: 'google', parent: 'app', icon: 'key', color: 0xd9a45b, match: 'Google sign-in', name: L('Google sign-in', 'دخول Google'), note: L('Confirms the email belongs to you', 'يؤكّد أن البريد لك') },
+  { id: 'gmail', parent: 'server', icon: 'mail', color: 0xa1544a, match: 'Gmail', name: L('Gmail', 'Gmail'), note: L('Sends codes via Google Apps Script', 'يرسل الرموز عبر Google Apps Script') },
+  { id: 'gemini', parent: 'server', icon: 'spark', color: 0xd9a45b, match: 'Gemini AI', name: L('Gemini', 'Gemini'), note: L('Writes revision advice and the assistant\'s answers', 'يكتب نصيحة المراجعة وردود المساعد') },
+  { id: 'push', parent: 'server', icon: 'plane', color: 0x8ba689, match: 'Push alerts', name: L('Push alerts', 'الإشعارات'), note: L('FCM for Android · Web Push for browsers', 'FCM لأندرويد · Web Push للمتصفح') },
+  { id: 'actions', parent: 'server', icon: 'gear', color: 0xa7a097, match: 'GitHub Actions', name: L('GitHub Actions', 'GitHub Actions'), note: L('Builds the APK · pings the server every 5 min', 'يبني APK · يوقظ الخادم كل 5 دقائق') },
+  { id: 'storage', parent: 'data', icon: 'folder', color: 0x6b4f3a, match: 'Supabase Storage', name: L('Supabase Storage', 'Supabase Storage'), note: L('Volunteer certificate files', 'ملفات شهادات المتطوعين') },
+];
+
+// ─── v4: what happens inside each station ───────────────────────────────
+// kind: line (steps in order) · grid (things side by side) · routes (two parallel ways)
+export const INNER = {
+  people: {
+    kind: 'grid', cols: 3,
+    items: [
+      { id: 'student', name: L('Student', 'الطالب'), note: L('My circle · Mosques · Mushaf · Account', 'حلقتي · المساجد · المصحف · حسابي') },
+      { id: 'teacher', name: L('Teacher', 'المعلم'), note: L('Home · My circle · Mushaf · Account', 'الرئيسية · حلقتي · المصحف · حسابي') },
+      { id: 'volunteer', name: L('Volunteer', 'المتطوع'), note: L('Cover · Account', 'التغطية · حسابي') },
+      { id: 'msup', name: L('Mosque supervisor', 'مشرف المسجد'), note: L('Board · Requests · Students · Circles', 'اللوحة · الطلبات · الطلاب · الحلقات') },
+      { id: 'assoc', name: L('Association', 'الجمعية'), note: L('Overview · Mosques · Approvals · Reports', 'نظرة عامة · المساجد · الاعتماد · التقارير') },
+      { id: 'visitor', name: L('Visitor', 'الزائر'), note: L('Home · Mosques · Mushaf — no account', 'الرئيسية · المساجد · المصحف — بلا حساب') },
+    ],
+  },
+  app: {
+    kind: 'line',
+    items: [
+      { id: 'screen', name: L('Screen', 'الشاشة'), note: L('The person taps; the screen calls a service', 'الشخص يضغط، والشاشة تستدعي خدمة') },
+      { id: 'session', name: L('Session', 'Session'), note: L('Knows who is signed in; holds the token', 'يعرف من سجّل الدخول ويحمل الرمز') },
+      { id: 'api', name: L('ApiClient', 'ApiClient'), note: L('Builds the request and attaches the token', 'يبني الطلب ويرفق الرمز') },
+      { id: 'cache', name: L('Cache', 'الذاكرة المؤقتة'), note: L('A repeated read is answered from memory until the pulse changes', 'القراءة المكرّرة تُجاب من الذاكرة حتى يتغيّر النبض') },
+      { id: 'https', name: L('HTTPS', 'HTTPS'), note: L('The request leaves the device, encrypted', 'الطلب يخرج من الجهاز مشفّرًا') },
+    ],
+    go: ['screen', 'session', 'api', 'cache', 'https'],
+    back: ['https', 'api', 'screen'],
+  },
+  edge: {
+    kind: 'routes',
+    items: [
+      { id: 'from', name: L('From the app', 'من التطبيق'), note: L('Every request starts here', 'كل طلب يبدأ من هنا') },
+      { id: 'vercel', name: L('Vercel /api', 'Vercel ‎/api‎'), note: L('Default route for the web · 240–580 ms', 'الطريق الافتراضي للويب · 240–580 ms') },
+      { id: 'direct', name: L('Direct', 'مباشر'), note: L('Tried at start-up; used if Render answers within 4 s · 110–450 ms', 'يُجرَّب عند الإقلاع، ويُستعمل إن ردّ Render خلال 4 ث · 110–450 ms') },
+      { id: 'render', name: L('Render', 'Render'), note: L('The server, in Frankfurt', 'الخادم في فرانكفورت') },
+    ],
+    go: ['from', 'vercel', 'render'],
+    back: ['render', 'vercel', 'from'],
+  },
+  server: {
+    kind: 'line',
+    items: [
+      { id: 'cors', name: L('CORS', 'CORS'), note: L('Only Qurb\'s own sites may call', 'لا يتصل إلا موقع قُرب نفسه') },
+      { id: 'pulse', name: L('Pulse', 'النبض'), note: L('On the way back: a successful write bumps a number that tells every screen to refresh', 'في الرجوع: الكتابة الناجحة ترفع رقمًا يخبر كل الشاشات أن تتحدّث') },
+      { id: 'gzip', name: L('GZip', 'GZip'), note: L('Large answers are compressed', 'الردود الكبيرة تُضغط') },
+      { id: 'router', name: L('Router', 'الرابط'), note: L('25 files; the path picks the function', '25 ملفًا؛ المسار يحدّد الدالة') },
+      { id: 'guards', name: L('Guards', 'الحراس'), note: L('Who are you (JWT)? Your role? This exact circle or student?', 'من أنت (JWT)؟ ما دورك؟ هذه الحلقة أو هذا الطالب بالذات؟') },
+      { id: 'logic', name: L('Logic', 'المنطق'), note: L('Revision plans, substitutes, queue, rules', 'خطط المراجعة، البديل، الطابور، القواعد') },
+      { id: 'orm', name: L('SQLAlchemy', 'SQLAlchemy'), note: L('Turns Python objects into SQL', 'يحوّل كائنات Python إلى SQL') },
+    ],
+    go: ['cors', 'gzip', 'router', 'guards', 'logic', 'orm'],
+    back: ['orm', 'logic', 'router', 'pulse', 'gzip', 'cors'],
+  },
+  data: {
+    kind: 'grid', cols: 4,
+    items: [
+      { id: 'g-accounts', name: L('Accounts', 'الحسابات'), note: L('users · students · teachers · volunteer_teachers · supervisors', 'users · students · teachers · volunteer_teachers · supervisors') },
+      { id: 'g-places', name: L('Mosques & circles', 'المساجد والحلقات'), note: L('mosques · halaqat (with PostGIS location)', 'mosques · halaqat (مع الموقع PostGIS)') },
+      { id: 'g-membership', name: L('Membership', 'العضوية'), note: L('enrollments · transfer_requests', 'enrollments · transfer_requests') },
+      { id: 'g-teaching', name: L('Teaching', 'التعليم'), note: L('sessions · attendance · error_logs · recitation_queue', 'sessions · attendance · error_logs · recitation_queue') },
+      { id: 'g-review', name: L('Review', 'المراجعة'), note: L('revision_plans · memorized_surahs · review_assignments', 'revision_plans · memorized_surahs · review_assignments') },
+      { id: 'g-absence', name: L('Absence', 'الغياب'), note: L('absence_requests · volunteer_assignments', 'absence_requests · volunteer_assignments') },
+      { id: 'g-comms', name: L('Communication', 'التواصل'), note: L('chat_messages · notifications · announcements', 'chat_messages · notifications · announcements') },
+      { id: 'g-security', name: L('Security', 'الأمان'), note: L('email_codes · audit_logs', 'email_codes · audit_logs') },
+    ],
+  },
+  output: {
+    kind: 'line',
+    items: [
+      { id: 'json', name: L('JSON', 'JSON'), note: L('The answer arrives as text', 'الرد يصل نصًّا') },
+      { id: 'model', name: L('Model', 'النموذج'), note: L('Model.fromJson turns it into a Dart object', 'Model.fromJson يحوّله إلى كائن Dart') },
+      { id: 'screen', name: L('Screen', 'الشاشة'), note: L('setState() redraws what the person sees', 'setState() يعيد رسم ما يراه الشخص') },
+      { id: 'pulse', name: L('Pulse', 'النبض'), note: L('The new pulse number reaches other devices', 'رقم النبض الجديد يصل للأجهزة الأخرى') },
+      { id: 'others', name: L('Other screens', 'الشاشات الأخرى'), note: L('LiveSync sees it within 3 s and reloads them', 'LiveSync يراه خلال 3 ث ويعيد تحميلها') },
+    ],
+    go: ['json', 'model', 'screen', 'pulse', 'others'],
+    back: ['json', 'model', 'screen', 'pulse', 'others'],
+  },
+};
+
+export const UI4 = {
+  inside: L('Inside', 'من الداخل'),
+  services: L('Outside services', 'خدمات خارجية'),
 };

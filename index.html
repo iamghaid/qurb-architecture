@@ -36,10 +36,13 @@
     <div class="kick"><span id="c-kicker"></span><small id="c-where"></small></div>
     <h2 id="c-title"></h2>
     <h3 id="c-sub"></h3>
-    <div class="tabs"><button id="tab-over"></button><button id="tab-det"></button></div>
+    <div class="tabs"><button id="tab-over"></button><button id="tab-in"></button><button id="tab-det"></button></div>
     <div id="pane-over">
       <p id="c-body"></p>
       <ul id="c-points"></ul>
+    </div>
+    <div id="pane-in" hidden>
+      <div id="c-inner" class="inner-list"></div>
     </div>
     <div id="pane-det" hidden>
       <dl id="c-details"></dl>
@@ -60,6 +63,7 @@
     <div id="r-body">
       <div class="where"><span id="r-where"></span><em id="r-lane" class="lane"></em><em id="r-out" class="outb" hidden></em><small id="r-count"></small></div>
       <p id="r-text"></p>
+      <div id="r-chain" class="chain" hidden></div>
       <div id="r-pay" class="payload"><small id="r-kind"></small><pre id="r-code" dir="ltr"></pre></div>
     </div>
     <div class="rfoot">

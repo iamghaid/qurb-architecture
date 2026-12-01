@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import gsap from 'gsap';
-import { STATIONS, REQUESTS, UI, ORDER, LANE_GO, LANE_BACK, TABLE_GROUPS, KIND } from './data.js';
+import { STATIONS, REQUESTS, UI, ORDER, LANE_GO, LANE_BACK, TABLE_GROUPS, KIND, SERVICES, INNER, UI4 } from './data.js';
 import './style.css';
 
 // ───────────────────────────────────────────── state
@@ -189,11 +189,12 @@ const dark = (c = 0x2b2017) => new THREE.MeshPhysicalMaterial({ color: c, roughn
 const cream = (c = 0xece1cd) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.42, metalness: 0.03 });
 const neon = (c, k = 2.6) => new THREE.MeshBasicMaterial({ color: glow(c, k), toneMapped: false });
 
+// Every object stands on its pedestal. Nothing floats or bounces; the only
+// motion is the globe turning slowly and the server lights blinking.
 const BUILD = {
   people() {
     const g = new THREE.Group();
     const tones = [0x8ba689, 0xc9b28f, 0xd9a45b, 0xa1544a, 0x8a6a52, 0xa7a097];
-    const figs = [];
     tones.forEach((c, i) => {
       const f = new THREE.Group();
       const a = Math.PI * (0.15 + 0.7 * (i / 5));
@@ -208,65 +209,56 @@ const BUILD = {
       halo.rotation.x = -Math.PI / 2; halo.position.y = 0.02;
       f.add(body, head, halo);
       g.add(f);
-      figs.push(f);
     });
-    const tap = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.9, 0.08, 2, 0.05), dark());
-    tap.position.set(0, 1.4, 0.6);
-    const tapGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.8), neon(0x8ba689, 1.6));
-    tapGlow.position.set(0, 1.4, 0.645);
-    g.add(tap, tapGlow);
-    g.userData.tick = (t) => {
-      figs.forEach((f, i) => { f.position.y = Math.max(0, Math.sin(t * 1.6 + i) * 0.06); });
-      tap.rotation.y = tapGlow.rotation.y = Math.sin(t * 0.8) * 0.3;
-    };
     return g;
   },
 
   phone() {
     const g = new THREE.Group();
+    // a stand on the pedestal, the phone resting on it
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a6a52, roughness: 0.6 });
+    const base = new THREE.Mesh(new RoundedBoxGeometry(2.2, 0.18, 1.2, 2, 0.06), wood);
+    base.position.y = 0.09;
+    const back = new THREE.Mesh(new RoundedBoxGeometry(1.6, 2.4, 0.14, 2, 0.05), wood);
+    back.position.set(0, 1.25, -0.45); back.rotation.x = -0.22;
+    g.add(base, back);
     const p = new THREE.Group();
     const body = new THREE.Mesh(new RoundedBoxGeometry(2.1, 4.1, 0.26, 4, 0.24), dark(0x1f1712));
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.86, 3.72), new THREE.MeshBasicMaterial({ map: phoneScreen(), color: 0xcfc6b8 }));
     screen.position.z = 0.135;
-    const frame = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(
-      [[-1.05, -2.05], [1.05, -2.05], [1.05, 2.05], [-1.05, 2.05]].map(([x, y]) => new THREE.Vector3(x, y, 0.14))),
-    new THREE.LineBasicMaterial({ color: glow(0x8ba689, 2.4), toneMapped: false }));
-    p.add(body, screen, frame);
-    p.position.y = 2.5;
-    p.rotation.x = -0.12;
+    p.add(body, screen);
+    p.position.set(0, 2.2, -0.12);
+    p.rotation.x = -0.22;
     g.add(p);
-    g.userData.tick = (t) => { p.position.y = 2.5 + Math.sin(t * 1.2) * 0.12; p.rotation.y = Math.sin(t * 0.5) * 0.22; };
     return g;
   },
 
   globe() {
     const g = new THREE.Group();
+    // a ring stand holds the globe
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.0, 0.35, 40), cream(0xc9a26b));
+    stand.position.y = 0.18;
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.55, 16), cream(0xc9a26b));
+    neck.position.y = 0.6;
+    g.add(stand, neck);
+    const ball = new THREE.Group();
     const core = new THREE.Mesh(new THREE.SphereGeometry(1.45, 48, 32),
-      new THREE.MeshPhysicalMaterial({ color: 0x2b2017, roughness: 0.3, metalness: 0.3, transparent: true, opacity: 0.85, clearcoat: 1 }));
+      new THREE.MeshPhysicalMaterial({ color: 0x2b2017, roughness: 0.3, metalness: 0.3, transparent: true, opacity: 0.88, clearcoat: 1 }));
     const wire = new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1.52, 2)),
       new THREE.LineBasicMaterial({ color: glow(0xd9a45b, 1.6), transparent: true, opacity: 0.75, toneMapped: false }));
-    const tilt = Math.PI / 2.3;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.035, 8, 96), neon(0xd9a45b, 2.6));
-    ring.rotation.x = tilt;
-    const sat = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), neon(0xf8f1e1, 3));
-    const lock = new THREE.Group();
-    const lb = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.5, 0.22, 2, 0.06), cream(0xd9a45b));
-    const lsh = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.06, 8, 24, Math.PI), cream(0xe8d9bd));
-    lsh.position.y = 0.25;
-    lock.add(lb, lsh);
-    const ball = new THREE.Group();
     ball.add(core, wire);
     ball.position.y = 2.3;
-    ring.position.y = 2.3;
-    g.add(ball, ring, sat, lock);
-    g.userData.tick = (t) => {
-      ball.rotation.y = t * 0.35;
-      const a = t * 1.3;
-      const v = new THREE.Vector3(Math.cos(a) * 2.15, Math.sin(a) * 2.15, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt);
-      sat.position.set(v.x, 2.3 + v.y, v.z);
-      lock.position.set(0, 4.15 + Math.sin(t * 1.5) * 0.08, 0.4);
-      lock.rotation.y = Math.sin(t * 0.7) * 0.4;
-    };
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.035, 8, 96), neon(0xd9a45b, 2.4));
+    ring.position.y = 2.3; ring.rotation.x = Math.PI / 2;
+    // padlock fixed on the front of the globe: HTTPS
+    const lock = new THREE.Group();
+    const lb = new THREE.Mesh(new RoundedBoxGeometry(0.66, 0.54, 0.24, 2, 0.06), cream(0xd9a45b));
+    const lsh = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.065, 8, 24, Math.PI), cream(0xe8d9bd));
+    lsh.position.y = 0.27;
+    lock.add(lb, lsh);
+    lock.position.set(0, 2.2, 1.62);
+    g.add(ball, ring, lock);
+    g.userData.tick = (t) => { ball.rotation.y = t * 0.3; };
     return g;
   },
 
@@ -275,20 +267,21 @@ const BUILD = {
     const leds = [];
     for (let i = 0; i < 3; i++) {
       const u = new THREE.Mesh(new RoundedBoxGeometry(2.6, 0.82, 1.7, 3, 0.1), dark(0x2a1f17));
-      u.position.y = 0.55 + i * 0.92;
+      u.position.set(-0.35, 0.45 + i * 0.9, 0);
       g.add(u);
       for (let k = 0; k < 5; k++) {
         const slit = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.05), new THREE.MeshBasicMaterial({ color: 0x5a4636 }));
-        slit.position.set(-0.45, u.position.y - 0.2 + k * 0.1, 0.851);
+        slit.position.set(-0.8, u.position.y - 0.2 + k * 0.1, 0.851);
         g.add(slit);
       }
       [0x8ba689, 0xd9a45b, 0x8ba689].forEach((c, k) => {
         const led = new THREE.Mesh(new THREE.CircleGeometry(0.075, 16), neon(c, 3));
-        led.position.set(0.55 + k * 0.28, u.position.y, 0.852);
+        led.position.set(0.2 + k * 0.28, u.position.y, 0.852);
         g.add(led);
         leds.push(led);
       });
     }
+    // the guards: a shield standing on the pedestal in front of the rack
     const s = new THREE.Shape();
     s.moveTo(0, 0.95); s.quadraticCurveTo(0.45, 0.8, 0.75, 0.82); s.quadraticCurveTo(0.8, -0.3, 0, -0.95);
     s.quadraticCurveTo(-0.8, -0.3, -0.75, 0.82); s.quadraticCurveTo(-0.45, 0.8, 0, 0.95);
@@ -297,14 +290,12 @@ const BUILD = {
       new THREE.LineBasicMaterial({ color: glow(0x8ba689, 3), toneMapped: false }));
     const sh = new THREE.Group();
     sh.add(shield, check);
-    sh.position.set(1.7, 1.9, 1.3);
-    sh.scale.setScalar(0.9);
-    g.add(sh);
-    g.userData.tick = (t) => {
-      leds.forEach((l, i) => { l.visible = Math.sin(t * (3 + i * 0.7) + i * 2) > -0.6; });
-      sh.position.y = 1.9 + Math.sin(t * 1.4) * 0.1;
-      sh.rotation.y = -0.35 + Math.sin(t * 0.8) * 0.15;
-    };
+    sh.position.set(1.55, 1.0, 1.25);
+    sh.rotation.y = -0.4;
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.12, 24), cream(0x8a6a52));
+    foot.position.set(1.55, 0.06, 1.25);
+    g.add(sh, foot);
+    g.userData.tick = (t) => { leds.forEach((l, i) => { l.visible = Math.sin(t * (3 + i * 0.7) + i * 2) > -0.6; }); };
     return g;
   },
 
@@ -320,16 +311,14 @@ const BUILD = {
       b.position.y = 0.58 + i * 0.62;
       g.add(c, b);
     }
+    // a map pin stuck into the top: PostGIS
     const pin = new THREE.Group();
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), new THREE.MeshStandardMaterial({ color: 0x8ba689, emissive: 0x8ba689, emissiveIntensity: 0.5, roughness: 0.3 }));
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 24), head.material);
-    tip.rotation.x = Math.PI; tip.position.y = -0.42;
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), cream(0xf8f7f2));
-    dot.position.z = 0.33;
-    pin.add(head, tip, dot);
-    pin.position.y = 3.2;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 18), new THREE.MeshStandardMaterial({ color: 0x8ba689, emissive: 0x8ba689, emissiveIntensity: 0.4, roughness: 0.3 }));
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.62, 24), head.material);
+    tip.rotation.x = Math.PI; tip.position.y = -0.38;
+    pin.add(head, tip);
+    pin.position.set(0.45, 2.55 + 0.38, 0.2);
     g.add(pin);
-    g.userData.tick = (t) => { pin.position.y = 3.2 + Math.abs(Math.sin(t * 2)) * 0.25; pin.rotation.y = t * 0.8; };
     return g;
   },
 
@@ -348,23 +337,40 @@ const BUILD = {
     const cover = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.7, 0.05), new THREE.MeshStandardMaterial({ color: 0x4d6a4b, roughness: 0.5 }));
     cover.position.z = -0.2;
     book.add(cover, left, right);
-    book.position.set(0, 1.55, 0.15);
+    book.position.set(-0.4, 1.55, 0.15);
     book.rotation.x = -0.55;
     g.add(book);
+    // the notification bell sits on its own base beside the mushaf
     const bell = new THREE.Group();
     const prof = [[0, 0.62], [0.12, 0.6], [0.2, 0.5], [0.26, 0.25], [0.32, 0.05], [0.42, -0.05], [0.42, -0.1], [0, -0.1]].map(([x, y]) => new THREE.Vector2(x, y));
-    const shell = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), new THREE.MeshStandardMaterial({ color: 0xd9a45b, emissive: 0xd9a45b, emissiveIntensity: 0.35, metalness: 0.5, roughness: 0.3, side: THREE.DoubleSide }));
-    const clap = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), neon(0xd9a45b, 3));
-    clap.position.y = -0.16;
-    const badge = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), neon(0xa1544a, 3));
+    const shell = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), new THREE.MeshStandardMaterial({ color: 0xd9a45b, emissive: 0xd9a45b, emissiveIntensity: 0.3, metalness: 0.5, roughness: 0.3, side: THREE.DoubleSide }));
+    const badge = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), neon(0xa1544a, 3));
     badge.position.set(0.3, 0.5, 0.1);
-    bell.add(shell, clap, badge);
-    bell.position.set(1.65, 3.1, 0.3);
-    g.add(bell);
-    g.userData.tick = (t) => { bell.rotation.z = Math.sin(t * 6) * 0.25 * Math.max(0, Math.sin(t * 0.9)); bell.position.y = 3.1 + Math.sin(t) * 0.08; };
+    bell.add(shell, badge);
+    bell.position.set(1.85, 0.42, 0.6);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.3, 32), wood);
+    foot.position.set(1.85, 0.15, 0.6);
+    g.add(bell, foot);
     return g;
   },
 };
+
+// Small icons for the outside services, each on its own mini pedestal.
+const ICON = {
+  book() { const g = new THREE.Group(); const c = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.18, 0.65, 2, 0.04), cream(0x4d6a4b)); c.position.y = 0.1; const p = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.12, 0.58), cream(0xf8f1e1)); p.position.y = 0.22; g.add(c, p); g.rotation.y = 0.3; return g; },
+  map() { const g = new THREE.Group(); [-0.3, 0, 0.3].forEach((x, i) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.8), cream(i % 2 ? 0xc9b28f : 0xe2d3b8)); m.position.set(x, 0.08 + (i % 2) * 0.06, 0); m.rotation.z = i % 2 ? 0.2 : -0.2; g.add(m); }); const pin = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), neon(0xa1544a, 2)); pin.position.set(0.05, 0.3, 0); g.add(pin); return g; },
+  key() { const g = new THREE.Group(); const r = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.07, 10, 24), cream(0xd9a45b)); r.rotation.x = Math.PI / 2; r.position.set(-0.25, 0.08, 0); const s = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.1), cream(0xd9a45b)); s.position.set(0.2, 0.08, 0); const t = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.2), cream(0xd9a45b)); t.position.set(0.42, 0.08, 0.1); g.add(r, s, t); return g; },
+  mail() { const g = new THREE.Group(); const b = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.6, 0.12, 2, 0.04), cream(0xf1e8d8)); b.position.y = 0.35; const v = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.45, 0.62, 0.07), new THREE.Vector3(0, 0.32, 0.07), new THREE.Vector3(0.45, 0.62, 0.07)]), new THREE.LineBasicMaterial({ color: 0xa1544a })); g.add(b, v); return g; },
+  spark() { const g = new THREE.Group(); const sh = new THREE.Shape(starPoints2(0.42, 0.12, 4)); const m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xd9a45b, emissive: 0xd9a45b, emissiveIntensity: 0.5 })); m.position.y = 0.45; g.add(m); return g; },
+  plane() { const g = new THREE.Group(); const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0.5, 0, 0), new THREE.Vector3(-0.4, 0, 0.32), new THREE.Vector3(-0.2, 0.08, 0), new THREE.Vector3(0.5, 0, 0), new THREE.Vector3(-0.2, 0.08, 0), new THREE.Vector3(-0.4, 0, -0.32)]); geo.computeVertexNormals(); const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xe6ede4, side: THREE.DoubleSide })); m.position.y = 0.2; m.rotation.z = 0.25; g.add(m); return g; },
+  gear() { const g = new THREE.Group(); const r = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.09, 10, 24), cream(0xa7a097)); r.rotation.x = Math.PI / 2; r.position.y = 0.1; g.add(r); for (let k = 0; k < 8; k++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.16), cream(0xa7a097)); const a = k / 8 * Math.PI * 2; t.position.set(Math.cos(a) * 0.38, 0.1, Math.sin(a) * 0.38); t.rotation.y = -a; g.add(t); } return g; },
+  folder() { const g = new THREE.Group(); const b = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.55, 0.14, 2, 0.04), cream(0xc9a26b)); b.position.y = 0.3; const tab = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.1, 0.14), cream(0xc9a26b)); tab.position.set(-0.22, 0.6, 0); g.add(b, tab); return g; },
+};
+function starPoints2(outer, inner, n) {
+  const pts = [];
+  for (let i = 0; i < n * 2; i++) { const r = i % 2 ? inner : outer; const a = (i / (n * 2)) * Math.PI * 2; pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r)); }
+  return pts;
+}
 
 // ───────────────────────────────────────────── stations
 const byId = {};
@@ -389,45 +395,25 @@ const stations = STATIONS.map((S, i) => {
   const obj = BUILD[S.obj]();
   group.add(obj);
 
-  // the only label: number + name + where it lives
   const el = document.createElement('div');
   el.className = 'st-label';
   el.style.setProperty('--c', css(S.color));
   const label = new CSS2DObject(el);
-  label.position.set(0, -0.75, 3.45);
+  label.position.set(0, -0.3, 3.45);
   group.add(label);
   el.addEventListener('click', () => { if (mode !== 'request') goStation(i); });
 
-  const helpers = (S.helpers || []).map((h, k) => {
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), neon(S.color, 2.6));
-    orb.visible = false;
-    const he = document.createElement('div');
-    he.className = 'helper';
-    const hl = new CSS2DObject(he);
-    hl.position.y = 0.55;
-    orb.add(hl);
-    group.add(orb);
-    return { orb, el: he, def: h, phase: (k / S.helpers.length) * Math.PI * 2 };
-  });
-
-  const st = { def: S, i, group, obj, el, label, helpers, focusRing, light };
+  const st = { def: S, i, group, obj, el, label, focusRing, light };
   byId[S.id] = st;
   return st;
 });
 
-// the table badge floats above the database while a scenario reads or writes it
-const badgeEl = document.createElement('div');
-badgeEl.className = 'tbadge';
-const badge = new CSS2DObject(badgeEl);
-badge.position.set(0, 5.3, 0);
-byId.data.group.add(badge);
-
 // ───────────────────────────────────────────── layout + lanes
-const SPACING = 9.2;
+const SPACING = 9.6;
 function slotOf(id) {
   const k = ORDER.indexOf(id);
   const sign = lang === 'ar' ? -1 : 1;
-  if (portrait()) return new THREE.Vector3(0, 0, -k * 8.6);
+  if (portrait()) return new THREE.Vector3(0, 0, -k * 9.2);
   return new THREE.Vector3(sign * (k - 2.5) * SPACING, 0, -Math.pow(k - 2.5, 2) * 0.45);
 }
 function laneOffset(lane) {
@@ -463,79 +449,243 @@ for (const lane of ['go', 'back']) {
   laneTags[lane] = { el, o };
 }
 
+// ───────────────────────────────────────────── outside services
+// Fixed mini-stations behind their parent, joined by one straight dashed line.
+const services = SERVICES.map((D) => {
+  const group = new THREE.Group();
+  world.add(group);
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.3, 40), dark(0x241b14));
+  ped.position.y = -0.15;
+  const rimPts = [];
+  for (let k = 0; k <= 48; k++) { const a = k / 48 * Math.PI * 2; rimPts.push(new THREE.Vector3(Math.cos(a) * 0.97, 0.01, Math.sin(a) * 0.97)); }
+  group.add(ped, new THREE.Line(new THREE.BufferGeometry().setFromPoints(rimPts), new THREE.LineBasicMaterial({ color: glow(D.color, 1.6), toneMapped: false })));
+  const icon = ICON[D.icon]();
+  icon.position.y = 0.02;
+  group.add(icon);
+  const el = document.createElement('div');
+  el.className = 'svc-label';
+  el.style.setProperty('--c', css(D.color));
+  const lab = new CSS2DObject(el);
+  lab.position.set(0, -0.2, 1.25);
+  group.add(lab);
+  const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: glow(D.color, 1.3), dashSize: 0.28, gapSize: 0.18, transparent: true, opacity: 0.75, toneMapped: false }));
+  world.add(line);
+  return { def: D, group, icon, el, line, ends: null };
+});
+function serviceSlot(s) {
+  const sibs = services.filter((x) => x.def.parent === s.def.parent);
+  const k = sibs.indexOf(s), n = sibs.length;
+  const p = slotOf(s.def.parent);
+  const step = 2.35;
+  if (portrait()) {
+    const side = lang === 'ar' ? 1 : -1;
+    return new THREE.Vector3(p.x + side * 6.2, 0, p.z + (k - (n - 1) / 2) * step);
+  }
+  const sign = lang === 'ar' ? -1 : 1;
+  return new THREE.Vector3(p.x + sign * (k - (n - 1) / 2) * step, 0, p.z - 8.4);
+}
+function placeServices() {
+  services.forEach((s) => {
+    const q = serviceSlot(s);
+    s.group.position.copy(q);
+    const p = slotOf(s.def.parent);
+    let a, b;
+    if (portrait()) {
+      const dir = Math.sign(q.x - p.x);
+      a = new THREE.Vector3(p.x + dir * 3.15, 0.06, q.z);
+      b = new THREE.Vector3(q.x - dir * 1.0, 0.06, q.z);
+    } else {
+      a = new THREE.Vector3(q.x, 0.06, p.z - 3.15);
+      b = new THREE.Vector3(q.x, 0.06, q.z + 1.0);
+    }
+    s.line.geometry.dispose();
+    s.line.geometry = new THREE.BufferGeometry().setFromPoints([a, b]);
+    s.line.computeLineDistances();
+    s.ends = [a, b];
+  });
+}
+
+// ───────────────────────────────────────────── inside each station
+const inner = {};
+const tileGeo = new RoundedBoxGeometry(2.05, 0.42, 1.25, 3, 0.12);
+function innerSlot(id) {
+  const p = slotOf(id);
+  return portrait() ? new THREE.Vector3(p.x, 0, p.z + 5.6) : new THREE.Vector3(p.x, 0, p.z + 6.9);
+}
+function buildInner(id) {
+  const D = INNER[id];
+  const S = STATIONS.find((x) => x.id === id);
+  const group = new THREE.Group();
+  group.visible = false;
+  world.add(group);
+  const tiles = {};
+  const pos = {};
+  const n = D.items.length;
+  const rtl = lang === 'ar' ? -1 : 1;
+  const gapX = portrait() ? 2.3 : 2.55;
+  if (D.kind === 'line') {
+    D.items.forEach((it, k) => { pos[it.id] = new THREE.Vector3(rtl * (k - (n - 1) / 2) * gapX, 0, 0); });
+  } else if (D.kind === 'grid') {
+    const cols = portrait() ? 2 : D.cols;
+    const rows = Math.ceil(n / cols);
+    D.items.forEach((it, k) => {
+      const c = k % cols, r = Math.floor(k / cols);
+      pos[it.id] = new THREE.Vector3(rtl * (c - (cols - 1) / 2) * gapX, 0, (r - (rows - 1) / 2) * 1.75);
+    });
+  } else {
+    const w = portrait() ? 3.3 : 4.2;
+    pos.from = new THREE.Vector3(-rtl * w, 0, 0);
+    pos.vercel = new THREE.Vector3(0, 0, -0.95);
+    pos.direct = new THREE.Vector3(0, 0, 0.95);
+    pos.render = new THREE.Vector3(rtl * w, 0, 0);
+  }
+  D.items.forEach((it, k) => {
+    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xe2d3b8).lerp(new THREE.Color(S.color), 0.25), roughness: 0.45, emissive: S.color, emissiveIntensity: 0.05 });
+    const tile = new THREE.Mesh(tileGeo, mat);
+    tile.position.copy(pos[it.id]).setY(0.21);
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.1), new THREE.MeshBasicMaterial({ color: glow(S.color, 2.4), toneMapped: false }));
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.copy(pos[it.id]).add(new THREE.Vector3(0, 0.43, 0.42));
+    group.add(tile, strip);
+    const el = document.createElement('div');
+    el.className = 'tile-label';
+    el.style.setProperty('--c', css(S.color));
+    const lab = new CSS2DObject(el);
+    lab.position.copy(pos[it.id]).add(new THREE.Vector3(0, 0.45, 0));
+    group.add(lab);
+    tiles[it.id] = { it, tile, mat, el, k };
+  });
+  const paths = [];
+  const P = (k) => pos[k].clone().setY(0.1);
+  if (D.kind === 'line') paths.push(D.items.map((it) => P(it.id)));
+  if (D.kind === 'routes') { paths.push([P('from'), P('vercel'), P('render')]); paths.push([P('from'), P('direct'), P('render')]); }
+  paths.forEach((pts, r) => {
+    const c = new THREE.CurvePath();
+    for (let i = 0; i < pts.length - 1; i++) c.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(c, 60, 0.06, 6, false), new THREE.MeshBasicMaterial({ color: glow(r ? 0x8ba689 : S.color, 1.5), toneMapped: false, transparent: true, opacity: 0.8 })));
+  });
+  const box = new THREE.Box3();
+  Object.values(pos).forEach((v) => box.expandByPoint(v));
+  const size = box.getSize(new THREE.Vector3());
+  const ctr = box.getCenter(new THREE.Vector3());
+  const plate = new THREE.Mesh(new RoundedBoxGeometry(size.x + 3.1, 0.12, size.z + 2.3, 3, 0.06), new THREE.MeshStandardMaterial({ color: 0x1f1712, roughness: 0.6, transparent: true, opacity: 0.92 }));
+  plate.position.set(ctr.x, -0.07, ctr.z);
+  group.add(plate);
+  const titleEl = document.createElement('div');
+  titleEl.className = 'inner-title';
+  titleEl.style.setProperty('--c', css(S.color));
+  const title = new CSS2DObject(titleEl);
+  title.position.set(ctr.x, 0.05, ctr.z - size.z / 2 - 1.15);
+  group.add(title);
+  // dashed connector from the station down to its inside row
+  const sp = slotOf(id), ip = innerSlot(id);
+  const from = portrait() ? new THREE.Vector3(sp.x - ip.x, 0.04, sp.z - ip.z + 3.2) : new THREE.Vector3(sp.x - ip.x, 0.04, sp.z - ip.z + 3.2);
+  const conn = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, new THREE.Vector3(0, 0.04, ctr.z - size.z / 2 - 1.15)]),
+    new THREE.LineDashedMaterial({ color: glow(S.color, 1.4), dashSize: 0.2, gapSize: 0.14, toneMapped: false }));
+  conn.computeLineDistances();
+  group.add(conn);
+  group.position.copy(ip);
+  inner[id] = { group, tiles, pos, def: D, titleEl, color: S.color, width: size.x + 3.1, depth: size.z + 2.3 };
+}
+function buildAllInner() {
+  Object.values(inner).forEach((x) => { world.remove(x.group); x.group.traverse((o) => { if (o.element) o.element.remove(); }); });
+  Object.keys(INNER).forEach(buildInner);
+  renderInnerLabels();
+}
+function renderInnerLabels() {
+  Object.values(inner).forEach((x) => {
+    x.titleEl.textContent = T(UI4.inside);
+    Object.values(x.tiles).forEach((t) => {
+      const num = x.def.kind === 'line' ? `<i>${t.k + 1}</i>` : '';
+      t.el.innerHTML = `${num}<b>${T(t.it.name)}</b>`;
+    });
+  });
+}
+let shownInner = null;
+function showInner(id) {
+  if (shownInner === id) return;
+  if (shownInner && inner[shownInner]) {
+    const g = inner[shownInner].group;
+    gsap.to(g.scale, { y: 0.01, duration: 0.3, onComplete: () => { g.visible = false; } });
+  }
+  shownInner = id;
+  if (!id || !inner[id] || portrait()) return;
+  const g = inner[id].group;
+  gsap.killTweensOf(g.scale);
+  g.visible = true;
+  gsap.fromTo(g.scale, { y: 0.01 }, { y: 1, duration: 0.6, ease: 'back.out(1.6)' });
+  Object.values(inner[id].tiles).forEach((t) => litTile(t, false));
+}
+function litTile(t, on) {
+  t.el.classList.toggle('on', on);
+  gsap.to(t.mat, { emissiveIntensity: on ? 0.55 : 0.05, duration: 0.35 });
+  if (on) gsap.fromTo(t.tile.position, { y: 0.45 }, { y: 0.21, duration: 0.5, ease: 'bounce.out' });
+}
+
+// ───────────────────────────────────────────── layout
+function showInnerNow(id) { shownInner = null; showInner(id); }
 function layout(animate) {
   const apply = () => {
     stations.forEach((s) => s.group.position.copy(slotOf(s.def.id)));
+    placeServices();
     buildLanes();
+    buildAllInner();
+    shownInner = null;
+    if (mode === 'station') showInner(STATIONS[current].id);
   };
   if (!animate) return apply();
   laneGroup.visible = false;
+  showInner(null);
   stations.forEach((s) => { const p = slotOf(s.def.id); gsap.to(s.group.position, { x: p.x, y: p.y, z: p.z, duration: 1.2, ease: 'power3.inOut' }); });
-  gsap.delayedCall(1.22, () => { apply(); laneGroup.visible = true; });
+  services.forEach((s) => { const p = serviceSlot(s); gsap.to(s.group.position, { x: p.x, y: p.y, z: p.z, duration: 1.2, ease: 'power3.inOut' }); s.line.visible = false; });
+  gsap.delayedCall(1.22, () => { apply(); laneGroup.visible = true; services.forEach((s) => (s.line.visible = true)); });
 }
 function buildLanes() {
   laneGroup.clear();
   flows = [];
   for (const lane of ['go', 'back']) {
     const curve = laneCurve(lane, 0.12);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 400, 0.075, 8, false),
-      new THREE.MeshBasicMaterial({ color: glow(LANE_COLOR[lane], 1.25), transparent: true, opacity: 0.7, toneMapped: false }));
-    laneGroup.add(tube);
+    laneGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 400, 0.075, 8, false),
+      new THREE.MeshBasicMaterial({ color: glow(LANE_COLOR[lane], 1.25), transparent: true, opacity: 0.7, toneMapped: false })));
     const n = lane === 'go' ? 44 : 50;
     const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: glow(LANE_COLOR[lane], 2.8), toneMapped: false }), n);
     laneGroup.add(dots);
     flows.push({ curve, dots, n });
   }
-  // lane names sit next to the middle station, outside the pedestals
-  const mid = 'edge';
-  const off = (lane) => laneOffset(lane).normalize().multiplyScalar(portrait() ? 1.6 : 1.5);
-  laneTags.go.o.position.copy(lanePoint(mid, 'go', 0.3).add(off('go')).add(portrait() ? new THREE.Vector3(0, 0, -4.3) : new THREE.Vector3(4.6 * (lang === 'ar' ? 1 : -1), 0, 0)));
-  laneTags.back.o.position.copy(lanePoint(mid, 'back', 0.3).add(off('back')).add(portrait() ? new THREE.Vector3(0, 0, -4.3) : new THREE.Vector3(4.6 * (lang === 'ar' ? 1 : -1), 0, 0)));
+  const off = (lane) => laneOffset(lane).normalize().multiplyScalar(1.5);
+  const shift = portrait() ? new THREE.Vector3(0, 0, -4.6) : new THREE.Vector3(4.8 * (lang === 'ar' ? 1 : -1), 0, 0);
+  laneTags.go.o.position.copy(lanePoint('edge', 'go', 0.2).add(off('go')).add(shift));
+  laneTags.back.o.position.copy(lanePoint('edge', 'back', 0.2).add(off('back')).add(shift));
   const rtl = lang === 'ar';
   const arrows = portrait() ? { go: '↑', back: '↓' } : { go: rtl ? '←' : '→', back: rtl ? '→' : '←' };
-  for (const lane of ['go', 'back']) {
-    laneTags[lane].el.innerHTML = `<i>${arrows[lane]}</i><b>${T(lane === 'go' ? UI.laneGo : UI.laneBack)}</b>`;
-  }
+  for (const lane of ['go', 'back']) laneTags[lane].el.innerHTML = `<i>${arrows[lane]}</i><b>${T(lane === 'go' ? UI.laneGo : UI.laneBack)}</b>`;
 }
 
-// ───────────────────────────────────────────── packet
+// ───────────────────────────────────────────── packets
 const sparkGeo = new THREE.SphereGeometry(1, 16, 12);
-const packet = {
-  head: new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })),
-  trail: [],
-  hist: [],
-  light: new THREE.PointLight(0xffffff, 0, 10, 1.5),
-  at: null,
-};
-packet.head.scale.setScalar(0.34);
-world.add(packet.head, packet.light);
-for (let i = 0; i < 16; i++) {
-  const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: (1 - i / 16) * 0.5, toneMapped: false, depthWrite: false }));
-  m.scale.setScalar(0.3 * (1 - i / 16));
-  world.add(m);
-  packet.trail.push(m);
+function makePacket(size, trailN) {
+  const p = { head: new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })), trail: [], hist: [], light: new THREE.PointLight(0xffffff, 0, 9, 1.5) };
+  p.head.scale.setScalar(size);
+  world.add(p.head, p.light);
+  for (let i = 0; i < trailN; i++) {
+    const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: (1 - i / trailN) * 0.5, toneMapped: false, depthWrite: false }));
+    m.scale.setScalar(size * 0.9 * (1 - i / trailN));
+    world.add(m);
+    p.trail.push(m);
+  }
+  p.color = (c) => { p.head.material.color.copy(glow(c, 3.2)); p.trail.forEach((m) => m.material.color.copy(glow(c, 2.6))); p.light.color.set(c); };
+  p.show = (v, li = 12) => { p.head.visible = v; p.trail.forEach((m) => (m.visible = v)); p.hist.length = 0; gsap.to(p.light, { intensity: v ? li : 0, duration: 0.4 }); };
+  p.place = (v) => {
+    p.head.position.copy(v); p.light.position.copy(v);
+    p.hist.unshift(v.clone()); if (p.hist.length > trailN * 2) p.hist.length = trailN * 2;
+    p.trail.forEach((m, i) => { const h = p.hist[Math.min(p.hist.length - 1, i * 2 + 1)]; if (h) m.position.copy(h); });
+  };
+  p.show(false);
+  return p;
 }
-function packetColor(c) {
-  packet.head.material.color.copy(glow(c, 3.2));
-  packet.trail.forEach((m) => m.material.color.copy(glow(c, 2.6)));
-  packet.light.color.set(c);
-}
-function packetShow(v) {
-  packet.head.visible = v;
-  packet.trail.forEach((m) => (m.visible = v));
-  packet.hist.length = 0;
-  gsap.to(packet.light, { intensity: v ? 14 : 0, duration: 0.5 });
-}
-function packetPlace(p) {
-  packet.head.position.copy(p);
-  packet.light.position.copy(p);
-  packet.hist.unshift(p.clone());
-  if (packet.hist.length > 34) packet.hist.length = 34;
-  packet.trail.forEach((m, i) => { const h = packet.hist[Math.min(packet.hist.length - 1, i * 2 + 1)]; if (h) m.position.copy(h); });
-}
-packetShow(false);
+const packet = makePacket(0.34, 16);
+const mini = makePacket(0.2, 10);
 
-// The packet only ever moves along the lanes, never across the scene.
 const PY = 0.5;
 function arc(a, b, lift) {
   const mid = a.clone().add(b).multiplyScalar(0.5);
@@ -551,20 +701,30 @@ function route(from, to) {
     for (let i = ia; i < ib; i++) path.add(new THREE.LineCurve3(lanePoint(seq[i], lane, PY), lanePoint(seq[i + 1], lane, PY)));
   };
   if (cur.lane !== to.lane) {
-    if (cur.lane === 'go') {            // request reaches the data, turns, answer starts
+    if (cur.lane === 'go') {
       along('go', cur.at, 'data');
       path.add(uTurn(PY));
       cur = { at: 'data', lane: 'back' };
-    } else if (LANE_GO.includes(cur.at)) {   // a new request from the same place
+    } else if (LANE_GO.includes(cur.at)) {
       path.add(arc(lanePoint(cur.at, 'back', PY), lanePoint(cur.at, 'go', PY), 1.2));
       cur.lane = 'go';
-    } else {                             // from the result back to the people
+    } else {
       path.add(arc(lanePoint(cur.at, 'back', PY), lanePoint('people', 'go', PY), 1.6));
       cur = { at: 'people', lane: 'go' };
     }
   }
   along(to.lane, cur.at, to.at);
   return path.curves.length ? path : null;
+}
+
+const GROUP_OF = {};
+TABLE_GROUPS.forEach((g) => g.tables.forEach((t) => { GROUP_OF[t.name] = g.id; }));
+function innerPath(st) {
+  const D = INNER[st.at];
+  if (st.inner) return st.inner;
+  if (st.at === 'people') return [st.role || 'student'];
+  if (st.at === 'data') return st.table ? [GROUP_OF[st.table.name]] : [];
+  return st.lane === 'back' ? D.back : D.go;
 }
 
 // ───────────────────────────────────────────── camera
@@ -579,18 +739,19 @@ function applyView() {
   else camera.setViewOffset(w, h, view.x * w, view.y * h, w, h);
 }
 function shiftFor(m) {
-  if (portrait()) return m === 'hero' ? { x: 0, y: -0.12 } : { x: 0, y: 0.2 };
-  if (m === 'hero') return { x: 0, y: -0.12 };
-  const side = lang === 'ar' ? -1 : 1;   // the card sits on the inline-end side
-  return { x: side * 0.17, y: 0.04 };
+  if (portrait()) return m === 'hero' ? { x: 0, y: -0.12 } : { x: 0, y: 0.22 };
+  if (m === 'hero') return { x: 0, y: -0.1 };
+  const side = lang === 'ar' ? -1 : 1;
+  return { x: side * 0.17, y: 0.03 };
 }
 function setView(m) { const s = shiftFor(m); gsap.to(view, { x: s.x, y: s.y, duration: 1.3, ease: 'power3.inOut', overwrite: true }); }
 
 function fitAll(hero = mode === 'hero') {
   const box = new THREE.Box3();
   ORDER.forEach((id) => box.expandByPoint(slotOf(id)));
-  box.min.add(new THREE.Vector3(-3.8, -1, -3.8));
-  box.max.add(new THREE.Vector3(3.8, 5, 3.8));
+  services.forEach((s) => box.expandByPoint(serviceSlot(s)));
+  box.min.add(new THREE.Vector3(-3.6, -1, -2.6));
+  box.max.add(new THREE.Vector3(3.6, 4.5, 3.8));
   if (!portrait()) { const o = slotOf('data').sub(slotOf('server')).normalize().multiplyScalar(4.4); box.expandByPoint(slotOf('data').add(o)); }
   const c = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
@@ -598,18 +759,23 @@ function fitAll(hero = mode === 'hero') {
   const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
   if (portrait()) {
     const dir = new THREE.Vector3(0, 0.93, 0.38).normalize();
-    const d = Math.max((size.x / 2 + 1.2) / Math.tan(hf / 2), (size.z * 0.52) / Math.tan(vf / 2)) * (hero ? 1.25 : 1.12);
+    const d = Math.max((size.x / 2 + 0.6) / Math.tan(hf / 2), (size.z * 0.52) / Math.tan(vf / 2)) * (hero ? 1.2 : 1.1);
     return { pos: c.clone().add(dir.multiplyScalar(d)), target: c };
   }
-  const dir = new THREE.Vector3(0, 0.55, 1).normalize();
-  const d = Math.max((size.x / 2) / Math.tan(hf / 2), (size.y / 2 + 2.5) / Math.tan(vf / 2)) * 1.08;
+  const dir = new THREE.Vector3(0, 0.72, 1).normalize();
+  const d = Math.max((size.x / 2) / Math.tan(hf / 2), (size.z * 0.55 + 2) / Math.tan(vf / 2)) * 1.06;
   return { pos: c.clone().add(dir.multiplyScalar(d)), target: c };
 }
-function frameStation(id, wide) {
-  const p = slotOf(id);
-  const target = new THREE.Vector3(p.x, wide ? 2.4 : 1.9, p.z);
-  const dist = (portrait() ? 25 : 15.5) * (wide ? 1.22 : 1);
-  const dir = portrait() ? new THREE.Vector3(0, 0.62, 0.8).normalize() : new THREE.Vector3(0, 0.42, 1).normalize();
+function frameStation(id) {
+  const p = slotOf(id), q = portrait() ? slotOf(id) : innerSlot(id);
+  const target = new THREE.Vector3(p.x, 1.0, (p.z + q.z) / 2 + 0.4);
+  const vf = THREE.MathUtils.degToRad(camera.fov);
+  const hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+  const w = portrait() ? 10 : inner[id] ? inner[id].width : 12;
+  const free = portrait() ? 0.94 : 0.54;   // share of the width not covered by the card
+  const need = (w / 2 + 0.6) / Math.tan((hf * free) / 2);
+  const dist = Math.max(portrait() ? 33 : 18.5, need);
+  const dir = portrait() ? new THREE.Vector3(0, 0.82, 0.58).normalize() : new THREE.Vector3(0, 0.62, 1).normalize();
   return { pos: target.clone().add(dir.multiplyScalar(dist)), target };
 }
 function fly({ pos, target }, duration = 1.5) {
@@ -624,28 +790,19 @@ function highlight(id) {
     s.el.classList.toggle('on', on);
     s.el.classList.toggle('dim', id != null && !on);
     gsap.to(s.focusRing.material, { opacity: on ? 0.6 : 0, duration: 0.6 });
-    gsap.to(s.light, { intensity: on ? 12 : 0, duration: 0.8 });
-    s.helpers.forEach((h) => { h.orb.visible = on; h.el.classList.toggle('show', on); h.el.classList.remove('hot'); });
+    gsap.to(s.light, { intensity: on ? 10 : 0, duration: 0.8 });
   });
+  services.forEach((s) => s.el.classList.toggle('dim', id != null && s.def.parent !== id));
+  document.querySelectorAll('.lane-tag').forEach((e) => e.classList.toggle('dim', id != null));
 }
 function pop(id, color) {
   const s = byId[id];
-  gsap.fromTo(s.obj.scale, { x: 1.1, y: 1.1, z: 1.1 }, { x: 1, y: 1, z: 1, duration: 0.7, ease: 'back.out(3)' });
+  gsap.fromTo(s.obj.scale, { x: 1.08, y: 1.08, z: 1.08 }, { x: 1, y: 1, z: 1, duration: 0.6, ease: 'back.out(3)' });
   if (color) s.focusRing.material.color.copy(glow(color, 3));
-  gsap.fromTo(s.focusRing.scale, { x: 0.9, y: 0.9, z: 0.9 }, { x: 1.12, y: 1.12, z: 1.12, duration: 0.8, yoyo: true, repeat: 1, ease: 'sine.inOut' });
 }
-function showBadge(t, color) {
-  if (!t) { badgeEl.classList.remove('show'); return; }
-  badgeEl.style.setProperty('--c', css(color));
-  badgeEl.innerHTML = `<div class="tb-head"><em class="op ${t.op.toLowerCase()}">${t.op}</em><b>${t.name}</b></div><div class="tb-cols">${t.cols.map((c) => `<span>${c}</span>`).join('')}</div>`;
-  badgeEl.classList.remove('show'); void badgeEl.offsetWidth; badgeEl.classList.add('show');
-}
-function lightHelper(stationId, name) {
-  const s = byId[stationId];
-  const h = s && s.helpers.find((x) => x.def.en === name);
-  if (!h) return;
-  h.el.classList.add('hot');
-  gsap.fromTo(h.orb.scale, { x: 2.2, y: 2.2, z: 2.2 }, { x: 1, y: 1, z: 1, duration: 1, ease: 'elastic.out(1, 0.5)' });
+function lightService(svc, on) {
+  svc.el.classList.toggle('hot', on);
+  if (on) gsap.fromTo(svc.icon.scale, { x: 1.5, y: 1.5, z: 1.5 }, { x: 1, y: 1, z: 1, duration: 0.8, ease: 'elastic.out(1, 0.5)' });
 }
 
 // ───────────────────────────────────────────── UI
@@ -664,6 +821,7 @@ function renderText() {
   $('#go-watch').textContent = T(UI.watch);
   $('#req-tab span').textContent = T(UI.watch);
   $('#tab-over').textContent = T(UI.overview);
+  $('#tab-in').textContent = T(UI4.inside);
   $('#tab-det').textContent = T(UI.details);
   $('#open-map span').textContent = T(UI.openTables);
   $('#c-back span').textContent = T(UI.back);
@@ -672,10 +830,9 @@ function renderText() {
   $('#map-legend').textContent = T(UI.legend);
   $('#map-q').placeholder = T(UI.search);
   $('#map-close').setAttribute('aria-label', T(UI.close));
-  stations.forEach((s, i) => {
-    s.el.innerHTML = `<i>${i + 1}</i><span><b>${T(s.def.name)}</b><small>${s.def.plaque}</small></span>`;
-    s.helpers.forEach((h) => (h.el.textContent = T(h.def)));
-  });
+  stations.forEach((s, i) => { s.el.innerHTML = `<i>${i + 1}</i><span><b>${T(s.def.name)}</b><small>${s.def.plaque}</small></span>`; });
+  services.forEach((s) => { s.el.textContent = T(s.def.name); });
+  renderInnerLabels();
   $('#steps').innerHTML = STATIONS.map((S, i) => `<button data-i="${i}" style="--c:${css(S.color)}"><i>${i + 1}</i><span>${T(S.name)}</span></button>`).join('');
   $('#steps').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => goStation(+b.dataset.i)));
   $('#req-list').innerHTML = REQUESTS.map((r, i) => `<button data-i="${i}" style="--c:${css(r.color)}">${T(r.name)}</button>`).join('');
@@ -695,6 +852,15 @@ function markSteps() {
   $('#req-list').querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', !!req && req.i === i));
 }
 
+function innerListHtml(id) {
+  const D = INNER[id];
+  const svc = services.filter((s) => s.def.parent === id);
+  const cls = D.kind === 'grid' ? 'cells' : 'flow';
+  const items = D.items.map((it, k) => `<li data-id="${it.id}"><i>${D.kind === 'line' ? k + 1 : ''}</i><div><b>${T(it.name)}</b><span>${T(it.note)}</span></div></li>`).join('');
+  const sv = svc.length ? `<h5>${T(UI4.services)}</h5><ul class="svc">${svc.map((s) => `<li style="--c:${css(s.def.color)}"><b>${T(s.def.name)}</b><span>${T(s.def.note)}</span></li>`).join('')}</ul>` : '';
+  return `<ol class="${cls}">${items}</ol>${sv}`;
+}
+
 function renderStation(anim = true) {
   const S = STATIONS[current];
   const card = $('#card');
@@ -705,12 +871,13 @@ function renderStation(anim = true) {
   $('#c-sub').textContent = T(S.title);
   $('#c-body').textContent = T(S.body);
   $('#c-points').innerHTML = S.points[lang].map((p) => `<li>${p}</li>`).join('');
+  $('#c-inner').innerHTML = innerListHtml(S.id);
   $('#c-details').innerHTML = S.details.map(([k, v]) => `<div><dt>${typeof k === 'string' ? k : T(k)}</dt><dd>${typeof v === 'string' ? v : T(v)}</dd></div>`).join('');
   $('#open-map').hidden = !S.tables;
-  $('#tab-over').classList.toggle('on', tab === 'over');
-  $('#tab-det').classList.toggle('on', tab === 'det');
-  $('#pane-over').hidden = tab !== 'over';
-  $('#pane-det').hidden = tab !== 'det';
+  for (const [t, pane] of [['over', 'pane-over'], ['in', 'pane-in'], ['det', 'pane-det']]) {
+    $('#tab-' + t).classList.toggle('on', tab === t);
+    $('#' + pane).hidden = tab !== t;
+  }
   $('#c-back').disabled = current === 0;
   const last = current === STATIONS.length - 1;
   $('#c-next span').textContent = last ? T(UI.watch) : T(UI.next);
@@ -726,10 +893,14 @@ function setMode(m) {
 }
 function goHome() {
   stopRequest();
+  if (walkTl) walkTl.kill();
+  mini.show(false);
   setMode('hero');
   highlight(null);
+  showInner(null);
   fly(fitAll(), 1.8);
 }
+let walkTl = null;
 function goStation(i) {
   stopRequest();
   current = Math.max(0, Math.min(STATIONS.length - 1, i));
@@ -737,9 +908,73 @@ function goStation(i) {
   const id = STATIONS[current].id;
   highlight(id);
   pop(id, STATIONS[current].color);
+  showInner(id);
   fly(frameStation(id));
   renderStation();
   markSteps();
+  if (walkTl) walkTl.kill();
+  mini.show(false);
+  const D = INNER[id];
+  if (D.kind !== 'grid') {
+    walkTl = gsap.timeline({ delay: 1.4, onComplete: () => mini.show(false) });
+    walkTl.add(innerWalk(id, D.go, STATIONS[current].color));
+  }
+}
+
+// tiles light one by one while the small packet walks over them
+function innerWalk(id, ids, color) {
+  const tl = gsap.timeline();
+  const x = inner[id];
+  if (!x || !ids.length) return tl;
+  if (portrait()) {
+    // phones: no 3D row, the card's list lights step by step instead
+    tl.call(() => document.querySelectorAll('#c-inner li.now').forEach((li) => li.classList.remove('now')));
+    ids.forEach((k) => { tl.call(() => document.querySelectorAll(`#c-inner li[data-id="${k}"]`).forEach((li) => li.classList.add('now'))); tl.to({}, { duration: 0.5 }); });
+    return tl;
+  }
+  const base = innerSlot(id);
+  const pts = ids.map((k) => x.pos[k].clone().add(base).setY(0.75));
+  tl.call(() => {
+    Object.values(x.tiles).forEach((t) => litTile(t, false));
+    document.querySelectorAll('#c-inner li.now').forEach((li) => li.classList.remove('now'));
+    mini.color(color); mini.show(true, 6); mini.place(pts[0]);
+  });
+  ids.forEach((k, i) => {
+    if (i > 0) {
+      const a = pts[i - 1], b = pts[i];
+      const o = { t: 0 };
+      tl.fromTo(o, { t: 0 }, { t: 1, duration: 0.42, ease: 'sine.inOut', immediateRender: false, onUpdate: () => mini.place(a.clone().lerp(b, o.t)) });
+    }
+    tl.call(() => {
+      if (x.tiles[k]) litTile(x.tiles[k], true);
+      document.querySelectorAll(`#c-inner li[data-id="${k}"]`).forEach((li) => li.classList.add('now'));
+    });
+    tl.to({}, { duration: 0.18 });
+  });
+  return tl;
+}
+function tableOnShelf(st) {
+  const x = inner.data;
+  if (!x || !st.table) return;
+  const t = x.tiles[GROUP_OF[st.table.name]];
+  if (!t) return;
+  t.el.classList.add('table');
+  t.el.innerHTML = `<b>${T(t.it.name)}</b><div class="tt"><em class="op ${st.table.op.toLowerCase()}">${st.table.op}</em><code>${st.table.name}</code></div><div class="tc">${st.table.cols.map((c) => `<span>${c}</span>`).join('')}</div>`;
+}
+function resetShelves() {
+  const x = inner.data;
+  if (!x) return;
+  Object.values(x.tiles).forEach((t) => { t.el.classList.remove('table'); t.el.innerHTML = `<b>${T(t.it.name)}</b>`; });
+}
+function serviceTrip(svc, color) {
+  const tl = gsap.timeline();
+  const [a, b] = svc.ends;
+  const A = a.clone().setY(0.4), B = b.clone().setY(0.4);
+  const o = { t: 0 }, o2 = { t: 0 };
+  tl.call(() => { mini.color(color); mini.show(true, 6); lightService(svc, true); });
+  tl.fromTo(o, { t: 0 }, { t: 1, duration: 0.7, ease: 'sine.inOut', immediateRender: false, onUpdate: () => mini.place(A.clone().lerp(B, o.t)) });
+  tl.fromTo(o2, { t: 0 }, { t: 1, duration: 0.7, ease: 'sine.inOut', immediateRender: false, onUpdate: () => mini.place(B.clone().lerp(A, o2.t)) }, '+=0.25');
+  return tl;
 }
 
 // ───────────────────────────────────────────── data map
@@ -753,8 +988,8 @@ function renderMap() {
     if (tag.includes('GEO')) badge += '<em class="geo">GEO</em>';
     const fk = tag.match(/→\s*(\w+)/);
     if (fk) badge += `<em class="fk">→ ${fk[1]}</em>`;
-    const hit = q && name.toLowerCase().includes(q) ? ' hit' : '';
-    return `<li class="${hit.trim()}"><code>${name}</code>${badge}</li>`;
+    const hit = q && name.toLowerCase().includes(q) ? 'hit' : '';
+    return `<li class="${hit}"><code>${name}</code>${badge}</li>`;
   };
   let shown = 0;
   $('#map-grid').innerHTML = TABLE_GROUPS.map((g) => {
@@ -773,41 +1008,46 @@ function closeMap() { $('#map').classList.remove('show'); setTimeout(() => ($('#
 function playRequest(i) {
   stopRequest();
   closeMap();
+  if (walkTl) walkTl.kill();
   const R = REQUESTS[i];
   setMode('request');
-  packetColor(R.color);
+  packet.color(R.color);
   const tl = gsap.timeline({ onUpdate: syncReq, onComplete: () => ($('#r-play').dataset.state = 'replay') });
   const times = [];
   let prev = null;
   R.steps.forEach((st, k) => {
     tl.addLabel('k' + k);
     times.push(tl.duration());
-    const shot = frameStation(st.at, true);
+    const shot = frameStation(st.at);
     tl.to(camera.position, { x: shot.pos.x, y: shot.pos.y, z: shot.pos.z, duration: 1.2, ease: 'power2.inOut' }, 'k' + k);
     tl.to(controls.target, { x: shot.target.x, y: shot.target.y, z: shot.target.z, duration: 1.2, ease: 'power2.inOut' }, 'k' + k);
-    tl.call(() => { highlight(st.at); showBadge(null); }, [], 'k' + k);
+    tl.call(() => { highlight(st.at); showInner(st.at); mini.show(false); resetShelves(); services.forEach((s) => lightService(s, false)); }, [], 'k' + k);
     const laneColor = st.lane === 'go' ? R.color : 0x8ba689;
-    tl.call(() => packetColor(laneColor), [], 'k' + k);
+    tl.call(() => packet.color(laneColor), [], 'k' + k);
     let travel = 0;
     if (prev) {
       const curve = route(prev, st);
       if (curve) {
         travel = Math.max(0.7, Math.min(2.2, curve.getLength() / 12));
         const o = { t: 0 };
-        tl.fromTo(o, { t: 0 }, { t: 1, duration: travel, ease: 'sine.inOut', immediateRender: false, onUpdate: () => packetPlace(curve.getPointAt(o.t)) }, 'k' + k);
+        tl.fromTo(o, { t: 0 }, { t: 1, duration: travel, ease: 'sine.inOut', immediateRender: false, onUpdate: () => packet.place(curve.getPointAt(o.t)) }, 'k' + k);
       }
     } else {
-      tl.call(() => packetPlace(lanePoint(st.at, st.lane, PY)), [], 'k0');
+      tl.call(() => packet.place(lanePoint(st.at, st.lane, PY)), [], 'k0');
     }
-    tl.call(() => { pop(st.at, laneColor); if (st.table) showBadge(st.table, R.color); if (st.helper) lightHelper(st.at, st.helper); }, [], `k${k}+=${travel}`);
-    if (st.out) tl.call(() => burst(slotOf(st.at).setY(2.6), R.color), [], `k${k}+=${travel + 0.1}`);
-    tl.to({}, { duration: 3.1 }, `k${k}+=${travel}`);
+    tl.call(() => pop(st.at, laneColor), [], `k${k}+=${Math.max(travel, 1.2)}`);
+    tl.add(innerWalk(st.at, innerPath(st), laneColor), `k${k}+=${Math.max(travel, 1.2) + 0.1}`);
+    if (st.table) tl.call(() => tableOnShelf(st));
+    const svc = st.helper && services.find((s) => s.def.match === st.helper);
+    if (svc) tl.add(serviceTrip(svc, laneColor));
+    if (st.out) tl.call(() => burst(slotOf(st.at).setY(2.6), R.color));
+    tl.to({}, { duration: 2.6 });
     prev = { at: st.at, lane: st.lane };
   });
   times.push(tl.duration());
   req = { i, tl, times, step: -1 };
-  packetShow(true);
-  packetPlace(lanePoint(R.steps[0].at, R.steps[0].lane, PY));
+  packet.show(true, 12);
+  packet.place(lanePoint(R.steps[0].at, R.steps[0].lane, PY));
   $('#r-play').dataset.state = 'pause';
   renderReq(0, true);
 }
@@ -815,8 +1055,10 @@ function stopRequest() {
   if (!req) return;
   req.tl.kill();
   req = null;
-  packetShow(false);
-  showBadge(null);
+  packet.show(false);
+  mini.show(false);
+  resetShelves();
+  services.forEach((s) => lightService(s, false));
 }
 function syncReq() {
   if (!req) return;
@@ -842,6 +1084,13 @@ function renderReq(s, anim) {
   $('#r-kind').textContent = T(KIND[st.data.kind]);
   $('#r-code').textContent = st.data.code;
   $('#r-pay').className = 'payload ' + st.data.kind;
+  const D = INNER[st.at];
+  const names = innerPath(st).map((k) => D.items.find((x) => x.id === k)).filter(Boolean).map((x) => T(x.name));
+  if (st.table) names.push(st.table.op + ' ' + st.table.name);
+  const svc = st.helper && services.find((x) => x.def.match === st.helper);
+  if (svc) names.push(T(svc.def.name));
+  $('#r-chain').innerHTML = names.map((n) => `<span>${n}</span>`).join('<em>›</em>');
+  $('#r-chain').hidden = !names.length;
   $('#r-bar').innerHTML = R.steps.map((x, k) => `<i class="${x.lane} ${k < s ? 'done' : k === s ? 'now' : ''}" data-k="${k}"></i>`).join('');
   $('#r-bar').querySelectorAll('i').forEach((el) => el.addEventListener('click', () => { req.tl.pause(); $('#r-play').dataset.state = 'play'; req.tl.seek('k' + el.dataset.k, false); renderReq(+el.dataset.k, true); }));
   if (anim) { const t = $('#r-body'); t.classList.remove('in'); void t.offsetWidth; t.classList.add('in'); }
@@ -874,8 +1123,7 @@ $('#go-watch').addEventListener('click', () => playRequest(0));
 $('#req-tab').addEventListener('click', () => playRequest(req ? req.i : 0));
 $('#c-back').addEventListener('click', () => goStation(current - 1));
 $('#c-next').addEventListener('click', () => (current === STATIONS.length - 1 ? playRequest(0) : goStation(current + 1)));
-$('#tab-over').addEventListener('click', () => { tab = 'over'; renderStation(false); });
-$('#tab-det').addEventListener('click', () => { tab = 'det'; renderStation(false); });
+for (const t of ['over', 'in', 'det']) $('#tab-' + t).addEventListener('click', () => { tab = t; renderStation(false); });
 $('#open-map').addEventListener('click', openMap);
 $('#map-close').addEventListener('click', closeMap);
 $('#map').addEventListener('click', (e) => { if (e.target.id === 'map') closeMap(); });
@@ -973,14 +1221,7 @@ const tmpM = new THREE.Matrix4();
 renderer.setAnimationLoop(() => {
   timer.update();
   const t = timer.getElapsed();
-  stations.forEach((s) => {
-    s.obj.userData.tick?.(t);
-    s.helpers.forEach((h, k) => {
-      if (!h.orb.visible) return;
-      const a = t * 0.5 + h.phase;
-      h.orb.position.set(Math.cos(a) * 4.1, 3.4 + Math.sin(t * 1.3 + k) * 0.25, Math.sin(a) * 2.3);
-    });
-  });
+  stations.forEach((s) => s.obj.userData.tick?.(t));
   for (const f of flows) {
     for (let k = 0; k < f.n; k++) {
       const u = ((k / f.n) + t * 0.022) % 1;
