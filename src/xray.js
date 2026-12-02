@@ -98,7 +98,7 @@ export const XRAY = {
   session: {
     layers: {
       screen: { where: 'TeacherHomeScreen', fields: [[L('Halaqa', 'الحلقة'), 'حلقة النور'], [L('Type', 'النوع'), L('New memorization', 'حفظ جديد')], [L('Attendance', 'الحضور'), L('Sara: present · Lama: late · Huda: absent (sick)', 'سارة: حاضرة · لمى: متأخرة · هدى: غائبة (مرض)')]] },
-      dart: { code: 'final s = await api.createSession(halaqaId: 7, date: \'2026-12-01\', type: \'new_memorization\');\nawait api.startSession(s.id, \'new_memorization\');\nawait api.recordAttendance(91, [ … ]);' },
+      dart: { code: 'final s = await api.createSession(halaqaId: 7, date: DateTime(2026, 12, 1));\nawait api.startSession(s.id, \'new_memorization\');\nawait api.saveAttendance(91, [ … ]);' },
       http: { code: 'POST /api/sessions\n{ "halaqa_id": 7, "session_date": "2026-12-01", "session_type": "new_memorization" }\n\nPOST /api/sessions/91/start\n{ "session_type": "new_memorization" }\n\nPUT /api/sessions/91/attendance\n[ { "student_id": 18, "status": "present" },\n  { "student_id": 21, "status": "late" },\n  { "student_id": 24, "status": "absent", "absence_reason": "مرض" } ]\n\nAuthorization: Bearer eyJhbGciOi…   (on every call)' },
       server: { code: 'require_roles(teacher, mosque_supervisor, …)   ✓\nensure_teaches(user 12, halaqa 7)               ✓\nensure_members([18, 21, 24], halaqa 7)          ✓ all in this halaqa\npulse.bump()  → push «بدأت الحصة» to the halaqa' },
       db: {
@@ -138,10 +138,10 @@ export const XRAY = {
 
   absence: {
     layers: {
-      screen: { where: 'AbsenceSheet', fields: [[L('Halaqa', 'الحلقة'), 'حلقة النور'], [L('From', 'من'), '2026-12-06'], [L('To', 'إلى'), '2026-12-08'], [L('Reason', 'السبب'), 'سفر']] },
-      dart: { code: 'await api.createAbsence(halaqaId: 7, start: \'2026-12-06\', end: \'2026-12-08\', reason: \'سفر\');\n// supervisor:\nawait api.decideAbsence(14, needsSubstitute: true);\nawait api.assignVolunteer(14, volunteerId: 33);\n// volunteer:\nawait api.respondAssignment(27, accept: true);' },
+      screen: { where: 'TeacherAbsenceScreen', fields: [[L('Halaqa', 'الحلقة'), 'حلقة النور'], [L('From', 'من'), '2026-12-06'], [L('To', 'إلى'), '2026-12-08'], [L('Reason', 'السبب'), 'سفر']] },
+      dart: { code: 'await api.createAbsence(halaqaId: 7, start: DateTime(2026, 12, 6), end: DateTime(2026, 12, 8), reason: \'سفر\');\n// supervisor:\nawait api.decideAbsence(14, needsSubstitute: true);\nawait api.assignVolunteer(14, 33);\n// volunteer:\nawait api.respondToAssignment(27, accept: true);' },
       http: { code: 'POST /api/absence-requests\n{ "halaqa_id": 7, "start_date": "2026-12-06", "end_date": "2026-12-08", "reason": "سفر" }\n\nPATCH /api/absence-requests/14/decision   { "needs_substitute": true }\nGET   /api/absence-requests/14/candidates\nPOST  /api/absence-requests/14/assign     { "volunteer_id": 33 }\nPOST  /api/assignments/27/respond          { "accept": true }' },
-      server: { code: 'ensure_teaches(user 12, halaqa 7)              ✓\nensure_supervises(user 9, halaqa 7)            ✓\ncandidates: certified · fits the halaqa · free those days\n  ORDER BY interested DESC, ST_Distance(volunteer.location, halaqa.location)\n  → #33 (1.9 km, interested), #40 (3.4 km), …\none assignment at a time                       ✓\npush_pending() → FCM / Web Push to #33' },
+      server: { code: 'ensure_teaches(user 12, halaqa 7)              ✓\nensure_supervises(user 9, halaqa 7)            ✓\ncandidates: certified · fits the halaqa · free those days\n  ORDER BY interested DESC, ST_Distance(volunteer.location, halaqa.location)\n  → #33 (1.9 km, interested), #40 (3.4 km), …\none assignment at a time                       ✓\npush_now() → FCM / Web Push to #33' },
       db: {
         rows: [
           main({ table: 'absence_requests', key: 'absence_requests#14', cols: [['id', 14], ['teacher_id', 12, 'teachers#12'], ['halaqa_id', 7, 'halaqat#7'], ['start_date', '2026-12-06'], ['end_date', '2026-12-08'], ['reason', 'سفر'], ['status', 'pending → open → covered'], ['decided_by', 9, 'users#9']] }, 'INSERT · UPDATE', ['status', 'decided_by']),
@@ -158,21 +158,21 @@ export const XRAY = {
 
   chat: {
     layers: {
-      screen: { where: 'ChatScreen', fields: [[L('To', 'إلى'), 'نورة الحربي (المعلمة)'], [L('Message', 'الرسالة'), 'السلام عليكم، هل الحلقة غدًا؟']] },
-      dart: { code: 'await api.sendMessage(toUserId: 12, content: \'السلام عليكم، هل الحلقة غدًا؟\');' },
+      screen: { where: 'ChatThreadScreen', fields: [[L('To', 'إلى'), 'نورة الحربي (المعلمة)'], [L('Message', 'الرسالة'), 'السلام عليكم، هل الحلقة غدًا؟']] },
+      dart: { code: 'await api.sendChatMessage(12, \'السلام عليكم، هل الحلقة غدًا؟\');' },
       http: { code: 'POST https://qurb-halaqat.vercel.app/api/chat/with/12/messages\nAuthorization: Bearer eyJhbGciOi…   ← student account #42\nContent-Type: application/json\n\n{ "content": "السلام عليكم، هل الحلقة غدًا؟" }' },
-      server: { code: 'ChatMessageIn(content="…")             ✓ 1–2000 chars\nchat_rules.can_send(user 42, user 12)   ✓ same halaqa now\nconversation between 12 and 42 → #6 (exists)\nfirst unread from 42 → also a notification\npulse.bump() · push_pending()' },
+      server: { code: 'ChatMessageIn(content="…")             ✓ 1–2000 chars\nto_user_id 12 in chat_contacts(user 42)   ✓ same halaqa now\nconversation between 12 and 42 → #6 (exists)\nfirst unread from 42 → also a notification\npush_now() in the background · pulse.bump()' },
       db: {
         rows: [
           main({ table: 'chat_messages', key: 'chat_messages#3301', cols: [['id', 3301], ['conversation_id', 6, 'conversations#6'], ['sender_id', 42, 'users#42'], ['content', 'السلام عليكم، هل الحلقة غدًا؟'], ['created_at', NOW], ['read_at', null]] }, 'INSERT'),
-          main({ table: 'notifications', key: 'notifications#977', cols: [['id', 977], ['user_id', 12, 'users#12'], ['type', 'general'], ['content', 'رسالة جديدة من سارة أحمد'], ['is_read', false], ['created_at', NOW], ['pushed_at', '2026-12-01 18:42:11']] }, 'INSERT'),
+          main({ table: 'notifications', key: 'notifications#977', cols: [['id', 977], ['user_id', 12, 'users#12'], ['type', 'general'], ['content', 'رسالة من سارة أحمد: السلام عليكم، هل الحلقة غدًا؟'], ['is_read', false], ['created_at', NOW], ['pushed_at', '2026-12-01 18:42:11']] }, 'INSERT'),
           { table: 'conversations', key: 'conversations#6', cols: [['id', 6], ['user_a_id', 12, 'users#12'], ['user_b_id', 42, 'users#42'], ['last_message_at', NOW]], changed: ['last_message_at'], op: 'UPDATE' },
           R.user42, R.user12,
         ],
         note: L('The message points to its conversation and its sender; the alert points to the teacher who receives it.', 'الرسالة تشير إلى محادثتها ومرسلتها، والتنبيه يشير إلى المعلمة التي تستلمه.'),
       },
       json: { code: '201 Created\n{ "id": 3301, "content": "السلام عليكم، هل الحلقة غدًا؟", "created_at": "2026-12-01T18:42:10+03:00", "mine": true }\n\n// teacher\'s app, ≤ 3 s later:\nGET /pulse → { "v": 1764604930456 }   (changed)\nGET /chat/unread-count → { "count": 1 }' },
-      after: { where: L('Teacher\'s app', 'تطبيق المعلمة'), fields: [[L('Chat', 'المحادثات'), L('New message at the top, badge 1', 'رسالة جديدة في الأعلى، شارة 1')], [L('Phone', 'الجوال'), L('Push: «New message from Sara Ahmad»', 'إشعار: «رسالة جديدة من سارة أحمد»')]] },
+      after: { where: L('Teacher\'s app', 'تطبيق المعلمة'), fields: [[L('Chat', 'المحادثات'), L('New message at the top, badge 1', 'رسالة جديدة في الأعلى، شارة 1')], [L('Phone', 'الجوال'), L('Push: «رسالة من سارة أحمد: السلام عليكم، هل الحلقة غدًا؟»', 'إشعار: «رسالة من سارة أحمد: السلام عليكم، هل الحلقة غدًا؟»')]] },
     },
   },
 };

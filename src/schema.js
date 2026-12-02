@@ -4,32 +4,48 @@
 //   app/lib/models/*.dart     → the Dart class the app builds from the JSON
 // A dash means no class for that layer was found; nothing is invented.
 
-// primary key column per table (default: id)
-export const PK = { teachers: 'user_id', volunteer_teachers: 'user_id', supervisors: 'user_id' };
+// Generated from the live code (SQLAlchemy metadata, master #105): every table,
+// its primary key, its foreign keys, and which foreign keys are one-to-one.
+export const PK = {"supervisors": "user_id", "teachers": "user_id", "volunteer_teachers": "user_id"};
 export const pkOf = (table) => PK[table] || 'id';
 
-// foreign keys: table → { column: target table }
 export const FK = {
+  absence_requests: {"teacher_id": "teachers", "halaqa_id": "halaqat", "decided_by": "users"},
+  announcements: {"mosque_id": "mosques", "halaqa_id": "halaqat", "author_id": "users"},
+  associations: {},
+  attendance: {"session_id": "sessions", "student_id": "students"},
+  audit_logs: {"actor_id": "users"},
+  chat_messages: {"conversation_id": "conversations", "sender_id": "users"},
+  conversations: {"user_a_id": "users", "user_b_id": "users"},
+  device_tokens: {"user_id": "users"},
+  email_codes: {"user_id": "users"},
+  enrollments: {"student_id": "students", "halaqa_id": "halaqat", "decided_by": "users"},
+  error_logs: {"session_id": "sessions", "student_id": "students", "corrected_by": "users"},
+  halaqat: {"mosque_id": "mosques", "association_id": "associations", "teacher_id": "teachers"},
+  memorized_surahs: {"student_id": "students", "added_by": "users", "approved_by": "users"},
+  mosque_teachers: {"mosque_id": "mosques", "teacher_id": "teachers", "assigned_by": "users"},
+  mosques: {"association_id": "associations"},
+  notifications: {"user_id": "users"},
+  reading_sessions: {"student_id": "students"},
+  recitation_queue: {"session_id": "sessions", "student_id": "students"},
+  review_assignments: {"student_id": "students", "created_by": "users", "completed_by": "users"},
+  revision_plans: {"student_id": "students"},
+  sessions: {"halaqa_id": "halaqat", "teacher_id": "teachers", "substitute_volunteer_id": "volunteer_teachers"},
+  students: {"user_id": "users"},
+  substitution_offers: {"request_id": "substitution_requests", "volunteer_id": "volunteer_teachers"},
+  substitution_requests: {"session_id": "sessions", "absent_teacher_id": "teachers", "assigned_volunteer_id": "volunteer_teachers"},
+  supervisors: {"user_id": "users", "association_id": "associations", "mosque_id": "mosques", "halaqa_id": "halaqat"},
+  teachers: {"user_id": "users", "association_id": "associations"},
+  transfer_requests: {"student_id": "students", "from_halaqa_id": "halaqat", "to_halaqa_id": "halaqat", "decided_by": "users"},
   users: {},
-  students: { user_id: 'users' },
-  teachers: { user_id: 'users', association_id: 'associations' },
-  volunteer_teachers: { user_id: 'users', association_id: 'associations' },
-  mosques: { association_id: 'associations' },
-  halaqat: { mosque_id: 'mosques', teacher_id: 'teachers', association_id: 'associations' },
-  sessions: { halaqa_id: 'halaqat', teacher_id: 'teachers', volunteer_id: 'volunteer_teachers' },
-  attendance: { session_id: 'sessions', student_id: 'students' },
-  error_logs: { session_id: 'sessions', student_id: 'students', corrected_by: 'users' },
-  enrollments: { student_id: 'students', halaqa_id: 'halaqat', decided_by: 'users' },
-  email_codes: { user_id: 'users' },
-  absence_requests: { teacher_id: 'teachers', halaqa_id: 'halaqat', decided_by: 'users' },
-  volunteer_assignments: { volunteer_id: 'volunteer_teachers', mosque_id: 'mosques', halaqa_id: 'halaqat', absence_request_id: 'absence_requests', assigned_by: 'users' },
-  conversations: { user_a_id: 'users', user_b_id: 'users' },
-  chat_messages: { conversation_id: 'conversations', sender_id: 'users' },
-  notifications: { user_id: 'users' },
+  volunteer_assignments: {"volunteer_id": "volunteer_teachers", "mosque_id": "mosques", "halaqa_id": "halaqat", "absence_request_id": "absence_requests", "assigned_by": "users"},
+  volunteer_certificates: {"volunteer_id": "volunteer_teachers"},
+  volunteer_interests: {"absence_request_id": "absence_requests", "volunteer_id": "volunteer_teachers"},
+  volunteer_teachers: {"user_id": "users", "association_id": "associations"},
+  web_push_subscriptions: {"user_id": "users"},
 };
 
-// one-to-one: the foreign key is unique, or it is the primary key itself
-export const ONE_TO_ONE = new Set(['students.user_id', 'teachers.user_id', 'volunteer_teachers.user_id', 'supervisors.user_id']);
+export const ONE_TO_ONE = new Set(["students.user_id", "substitution_requests.session_id", "supervisors.user_id", "supervisors.mosque_id", "supervisors.halaqa_id", "teachers.user_id", "volunteer_teachers.user_id"]);
 
 // the classes that carry a row of this table through the code
 export const CLASSES = {
